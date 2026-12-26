@@ -7,7 +7,7 @@ export const hasSound = (p, c) => ['video', 'audio'].includes(M.kindOf(p, c)) &&
 
 // 切る対象。選んだもの。何も選んでいなければ、音のあるクリップが 1 つのレイヤーだけにあるときだけ、その全部
 export function soundTargets(p, ids) {
-  const list = p.clips.filter((c) => hasSound(p, c)), sel = list.filter((c) => ids.includes(c.id));
+  const list = p.clips.filter((c) => hasSound(p, c) && !c.frz && !M.isLocked(p, c)), sel = list.filter((c) => ids.includes(c.id));
   if (sel.length) return sel;
   return ids.length || new Set(list.map((c) => c.layer)).size > 1 ? [] : list;
 }

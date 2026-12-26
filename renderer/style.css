@@ -132,7 +132,7 @@ dialog #fs { flex: 1; align-self: center; font-size: 12px; } dialog .tabs button
 #dropHint button { pointer-events: auto; margin: 8px 0; padding: 6px 18px; } #dropHint b { font-weight: 600; color: var(--text); font-size: 16px; }
 
 #preview { container-type: inline-size; }
-@container (max-width: 520px) { #transport { grid-template: "k k" 16px "b b" auto "a c" auto / 1fr auto; } #pq { min-width: 64px; } }
+@container (max-width: 520px) { #transport { grid-template: "k k" 16px "b b" auto "a c" auto / 1fr auto; } #pq { min-width: 64px; } .looksat { gap: 4px; } #vol { width: 52px; } }
 @media (max-height: 700px) { #rail button { padding: 4px 0 3px; gap: 1px; } #rail svg { width: 16px; height: 16px; } }
 
 /* 設定 */
@@ -148,3 +148,12 @@ summary .back { display: none; position: absolute; right: 0; top: 3px; padding: 
 /* 機能の検索 */
 #pal { width: 560px; max-width: 92vw; margin-top: 12vh; padding: 8px; } #pal[open] { display: flex; flex-direction: column; gap: 6px; } #palq { width: 100%; font-size: 15px; padding: 9px 12px; } #palList { max-height: 46vh; overflow: auto; } #palList button { display: flex; width: 100%; align-items: center; gap: 10px; padding: 6px 10px; background: none; border: 0; text-align: left; } #palList .at { background: var(--sel); } #palList small { width: 84px; flex: none; color: var(--dim); font-size: 11px; } #palList .at small { color: #f0dcc8; } #palList span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #palList .empty { padding: 16px; } .palfoot { background: none; justify-content: flex-start; font-size: 11.5px; color: var(--dim); }
 #stInfo { background: none; border: 0; padding: 0 6px; font-size: 12.5px; }
+
+/* 録音・スポイト・目印 */
+#recBar { position: fixed; left: 50%; top: 14px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: #2b2825; border: 1px solid #ff5a45; border-radius: 8px; box-shadow: 0 6px 22px #000c; z-index: 9; } #recBar[hidden] { display: none; }
+#recBar i { width: 11px; height: 11px; border-radius: 50%; background: #ff5a45; animation: rec 1.2s infinite; } #recBar b { min-width: 130px; font: 15px Consolas, "Yu Gothic UI", monospace; } @keyframes rec { 50% { opacity: .25; } }
+.lvl { height: 12px; background: #151412; border-radius: 6px; overflow: hidden; } .lvl i { display: block; height: 100%; width: 0; background: #4fc04f; } .lvl i.hot { background: #ff4a35; }
+.swatches button { width: 26px; height: 26px; padding: 0; border: 2px solid transparent; border-radius: 50%; } .swatches button[aria-pressed=true] { border-color: #fff; }
+.dip { width: 26px; height: 24px; padding: 4px; flex: none; } .dip svg { width: 100%; height: 100%; display: block; } #loopBtn.on { color: #ffb765; }
+dialog .field[hidden], dialog .check[hidden] { display: none; }
+.k-adjust { --c: #a9a3dc }

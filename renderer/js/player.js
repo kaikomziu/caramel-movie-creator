@@ -139,9 +139,9 @@ export class Player {
 
   play() {
     const p = this.project();
-    const total = totalFrames(p);
-    if (!total) return;
-    if (this.frame >= total - 1) this.frame = 0;
+    const total = totalFrames(p), lp = this.loop(p, total);
+    if (!total && !this.recording) return;
+    if (lp && (this.frame < lp[0] || this.frame >= lp[1] - 1)) { this.frame = lp[0]; this.cb.onFrame(this.frame); } else if (this.frame >= total - 1 && !this.recording) this.frame = 0;
     this.audio().resume();
     this.playing = true; this.scrub = false;
     this.stepping = true; // 最初の 1 回は、いま出ている絵を写してから頭出しする（写さないと一瞬黒くなる）
@@ -150,6 +150,8 @@ export class Player {
     this.wake();
     this.cb.onState(true);
   }
+  // くり返す範囲 [始まり, 終わり)。くり返さないときは null
+  loop(p, total) { if (this.recording || !this.cb.looping?.()) return null; const a = Math.min(p.range?.[0] ?? 0, total), b = Math.min(p.range?.[1] ?? total, total); return b > a ? [a, b] : [0, total]; }
   pause() {
     if (!this.playing) return;
     this.playing = false; this.stale = true;
@@ -162,7 +164,7 @@ export class Player {
     // 続けて動かしている間は「ドラッグ中」。手が止まったら、元の動画でそのコマを正確に出す
     if (!this.playing) {
       const now = performance.now();
-      if (now - (this.sought ?? -1e9) < 200) this.scrub = true;
+      if (this.exact) this.scrub = false; else if (now - (this.sought ?? -1e9) < 200) this.scrub = true; // exact: 正確なコマを待っている間は、軽い絵でつながない
       this.sought = now;
       clearTimeout(this.rest); this.rest = setTimeout(() => { if (this.scrub) { this.scrub = false; this.stale = true; } }, 120);
     }
@@ -176,10 +178,11 @@ export class Player {
       const now = performance.now(), gap = now - (this.beat || now); this.beat = now;
       this.lag = Math.max(0, this.lag + (gap > 34 && gap < 500 ? 1 : -0.25));
       if (this.lag > 12) { this.lag = 0; this.cb.onSlow?.(); }
-      const f = Math.floor(this.f0 + ((performance.now() - this.t0) / 1000) * p.fps);
-      const total = totalFrames(p);
-      if (f !== this.frame) { this.frame = Math.min(f, Math.max(0, total - 1)); this.cb.onFrame(this.frame); }
-      if (f >= total) this.pause();
+      let f = Math.floor(this.f0 + ((performance.now() - this.t0) / 1000) * p.fps);
+      const total = totalFrames(p), lp = this.loop(p, total);
+      if (lp && f >= lp[1]) { f = lp[0]; this.t0 = performance.now(); this.f0 = f; this.jump = true; }
+      if (f !== this.frame) { this.frame = this.recording ? f : Math.min(f, Math.max(0, total - 1)); this.cb.onFrame(this.frame); }
+      if (f >= total && !this.recording) this.pause();
     }
     if (!this.playing && !this.stale) return;
     this.stale = false;
@@ -279,6 +282,9 @@ export class Player {
     return it.held ? it.hold : it.el;
   }
 
+  // いま出ているコマを、書き出しと同じ大きさで描く。clear なら背景は透明のまま
+  still(clear) { const p = this.project(), s = new OffscreenCanvas(p.width, p.height), g = s.getContext('2d'); g.bare = clear; renderFrame(g, p, this.frame, 1, this.pic, false); return s; }
+
   draw(p) {
     const { cv, g } = this, f = this.frame, pics = new Map(); let rough = false;
     for (const { c } of flat(itemsAt(p, f))) {
@@ -309,7 +315,8 @@ export class Player {
       // 止めているときは、準備できるまで前の絵を残す
       pics.set(c.id, k === 'image' ? src : this.picture(c, p));
     }
-    renderFrame(g, p, f, cv.width / p.width, (c, t) => { if (c.type !== 'flip') return pics.get(c.id); const m = picOf(p, c, t), im = m && this.image(m); return im?.complete && im.naturalWidth ? im : null; }, this.playing);
+    this.pic = (c, t) => { if (c.type !== 'flip') return pics.get(c.id); const m = picOf(p, c, t), im = m && this.image(m); return im?.complete && im.naturalWidth ? im : null; };
+    renderFrame(g, p, f, cv.width / p.width, this.pic, this.playing);
     if (!rough) this.drawnFrame = f; // 正確なコマを出せたときだけ
   }
 }

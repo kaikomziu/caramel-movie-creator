@@ -56,12 +56,13 @@ export function pointsOf(c, ids, valueAt, linear) {
 export const straight = (k) => { const e = k.e; return !k.o && !k.i && (!e || (Array.isArray(e) && Math.abs(e[0] - e[1]) < 1e-6 && Math.abs(e[2] - e[3]) < 1e-6)); };
 // 相手に移せないもの。名前ごとに数える
 export function lost() { const m = new Map(); return { add: (n) => m.set(n, (m.get(n) || 0) + 1), list: () => [...m].map(([n, k]) => `${n}（${k} 個）`) }; }
+export function noteSound(L, c) { if (c.duck) L.add('声のときに曲を下げる'); if (c.lv) L.add('音量そろえ'); }
 // クリップで使っている機能のうち、移せないものを書きとめる
 export function noteLost(L, c, also = []) {
   const has = (...ids) => ids.some((id) => c[id] || c.keys?.[id]?.length), say = (n, on) => { if (on && !also.includes(n)) L.add(n); };
   say('速度カーブ', c.curve); say('登場・退場などのアニメ', c.cin || c.cout || c.cloop || c.ain || c.aout || c.aloop); say('切り替え', (c.tin && c.tin.type !== 'fade') || (c.tout && c.tout.type !== 'fade'));
   say('フェード', c.tin?.type === 'fade' || c.tout?.type === 'fade');
   say('立体と変形', has('rx', 'ry', 'qx0', 'qy0', 'qx1', 'qy1', 'qx2', 'qy2', 'qx3', 'qy3')); say('動く効果', has('fxGl', 'fxRgb', 'fxWave', 'fxVhs', 'fxZoom', 'fxSpin', 'fxDir', 'fxTwist', 'fxBulge', 'fxNoise', 'fxVig')); say('残像・連続複製', has('ecN') || (c.rpN ?? 1) > 1 || c.keys?.rpN);
-  say('自動のゆれ・音への反応', has('wx', 'wy', 'wr', 'ws', 'wo', 'auS', 'auY', 'auX', 'auR', 'auG', 'auB', 'auO')); say('マスク', c.mask || c.matte); say('髪揺れ', c.sway?.length); say('クロマキー', c.chroma); say('モーションブラー', c.mblur);
+  say('自動のゆれ・音への反応', has('wx', 'wy', 'wr', 'ws', 'wo', 'auS', 'auY', 'auX', 'auR', 'auG', 'auB', 'auO')); noteSound(L, c); say('一時停止', c.frz); say('マスク', c.mask); say('クリッピング', c.matte); say('髪揺れ', c.sway?.length); say('クロマキー', c.chroma); say('モーションブラー', c.mblur);
   say('ぼかし・モザイク', has('blur', 'mosaic')); say('光・影', has('glow', 'shadow')); say('色の調整', ['bright', 'contrast', 'sat'].some((k) => (c[k] ?? 100) !== 100 || c.keys?.[k]) || has('hue')); say('反転', c.flipH || c.flipV); say('切り抜き・角の丸み', has('cropL', 'cropR', 'cropT', 'cropB', 'radius'));
 }

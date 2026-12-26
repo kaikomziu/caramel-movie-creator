@@ -1,6 +1,6 @@
 // プロジェクトのデータと、カット編集の計算（画面には触らない）
 // 時間は start / dur がフレーム数、in（素材のどこから使うか）は秒
-import { shiftKeys, scaleKeys, srcTime, timeAt, curveMean } from './anim.js';
+import { shiftKeys, scaleKeys, srcTime, timeAt, curveMean, valueAt } from './anim.js';
 import { scaleClip } from './clipanim.js';
 import { PARTICLES } from './particles.js';
 import { DECOS } from './deco.js';
@@ -12,15 +12,19 @@ export const MIN_LAYERS = 20;
 export const newProject = () => ({ version: 1, width: 1920, height: 1080, fps: 60, layers: MIN_LAYERS, hidden: [], media: [], clips: [] });
 export const newId = () => Math.random().toString(36).slice(2, 10);
 export const endOf = (c) => c.start + c.dur;
-export const totalFrames = (p) => p.clips.filter((c) => c.type !== 'camera').reduce((m, c) => Math.max(m, endOf(c)), 0);
+export const totalFrames = (p) => p.clips.filter((c) => !isOver(c)).reduce((m, c) => Math.max(m, endOf(c)), 0);
 export const mediaOf = (p, c) => p.media.find((m) => m.id === c.mediaId);
 
 // 種類: video / audio / image / text / shape（素材がなければ missing）
+// 時間を持たない種類（カメラと調整レイヤー）は、全体の長さに数えない
+export const isOver = (c) => c.type === 'camera' || c.type === 'adjust';
+export const layerName = (p, l) => p.names?.[l] || `Layer${l + 1}`;
+export const isLocked = (p, c) => !!p.locked?.includes(c.layer);
 export const kindOf = (p, c) => { if (c.type) return c.type; const m = mediaOf(p, c); return !m || m.missing ? 'missing' : m.kind; };
 export const isStill = (p, c) => (!!c.type && c.type !== 'voice') || mediaOf(p, c)?.kind === 'image';
 export const SHAPES = { rect: '四角', ellipse: '丸', triangle: '三角', star: '星', hexagon: '六角形', heart: 'ハート', arrow: '矢印', stroke: '線・矢印', pen: '手描きの線' };
 export const isLine = (c) => c.shape === 'stroke' || c.shape === 'pen'; // 塗りのない、線だけの図形
-export const nameOf = (p, c) => (c.type === 'camera' ? 'カメラ' : c.type === 'group' ? `グループ（${p.clips.filter((k) => k.parent === c.gid).length} 個）` : c.type === 'text' || c.type === 'voice' ? (c.type === 'voice' && c.who ? `${c.who}: ` : '') + (c.text || '').replace(/\s+/g, ' ') || '（空のテキスト）' : c.type === 'shape' ? SHAPES[c.shape] : c.type === 'particle' ? PARTICLES[c.ptKind]?.name || '粒' : c.type === 'wave' ? '音の波形' : c.type === 'deco' ? DECOS[c.dcKind]?.name || '飾り' : c.type === 'flip' ? `絵の切り替え（${c.pics.length} 枚）` : c.type === 'draw' ? `コマ描き（${c.cels.length} コマ）` : mediaOf(p, c)?.name ?? '?');
+export const nameOf = (p, c) => (c.type === 'camera' ? 'カメラ' : c.type === 'adjust' ? '調整レイヤー' : c.type === 'group' ? `グループ（${p.clips.filter((k) => k.parent === c.gid).length} 個）` : c.type === 'text' || c.type === 'voice' ? (c.type === 'voice' && c.who ? `${c.who}: ` : '') + (c.text || '').replace(/\s+/g, ' ') || '（空のテキスト）' : c.type === 'shape' ? SHAPES[c.shape] : c.type === 'particle' ? PARTICLES[c.ptKind]?.name || '粒' : c.type === 'wave' ? '音の波形' : c.type === 'deco' ? DECOS[c.dcKind]?.name || '飾り' : c.type === 'flip' ? `絵の切り替え（${c.pics.length} 枚）` : c.type === 'draw' ? `コマ描き（${c.cels.length} コマ）` : mediaOf(p, c)?.name ?? '?');
 
 // 素材の残りから決まる最大の長さ
 export function maxDur(p, c) {
@@ -105,8 +109,11 @@ export function insertLayer(p, l) {
     if (c.layer >= l) c.layer++;
     if (Number.isInteger(c.auLayer) && c.auLayer >= l) c.auLayer++;
     const m = /^layer:(\d+)$/.exec(c.talk || ''); if (m && Number(m[1]) >= l) c.talk = `layer:${Number(m[1]) + 1}`;
+    const d = /^layer:(\d+)$/.exec(c.duckBy || ''); if (d && Number(d[1]) >= l) c.duckBy = `layer:${Number(d[1]) + 1}`;
   }
   p.hidden = p.hidden.map((k) => (k >= l ? k + 1 : k)); p.layers++;
+  if (p.locked) p.locked = p.locked.map((k) => (k >= l ? k + 1 : k));
+  if (p.names) p.names = Object.fromEntries(Object.entries(p.names).map(([k, n]) => [Number(k) >= l ? Number(k) + 1 : k, n]));
 }
 export const addFlip = (p, pics, start, layer = 0) => place(p, { type: 'flip', pics, flBy: p.beat ? 'beat' : 'frames', flBeat: '1.0', flN: Math.max(1, Math.round(p.fps / 6)), flOrder: 'loop', seed: 1 + Math.floor(Math.random() * 999) }, p.fps * 5, start, layer);
 // 並んでいる画像のクリップを、1 つの「絵の切り替え」にまとめる
@@ -142,10 +149,11 @@ export function addCamera(p, frame, layer) {
   if (first) for (const c of p.clips) if (c.type === 'voice') c.cam ??= 0; // 字幕は画面に固定しておく
   return place(p, { type: 'camera' }, total - start, start, layer);
 }
+export const addAdjust = (p, frame, layer) => { const total = totalFrames(p) || p.fps * 5, start = frame >= total - 1 ? 0 : frame; return place(p, { type: 'adjust' }, total - start, start, layer); };
 function place(p, data, dur, start, layer) {
   start = Math.max(0, Math.round(start));
   let l = Math.max(0, layer);
-  while (l < p.layers && !isFree(p, l, start, dur)) l++;
+  while (l < p.layers && (p.locked?.includes(l) || !isFree(p, l, start, dur))) l++;
   if (l >= p.layers) p.layers = l + 1;
   const c = { id: newId(), ...data, layer: l, start, dur, in: 0, x: 0, y: 0, scale: 100, opacity: 100, volume: 100 };
   p.clips.push(c);
@@ -191,7 +199,7 @@ export function regroup(list) {
 
 // カットの対象: 選択中で再生位置にかかるもの。なければ再生位置にかかるもの全部
 export function targetsAt(p, frame, ids) {
-  const at = p.clips.filter((c) => c.start < frame && endOf(c) > frame);
+  const at = p.clips.filter((c) => c.start < frame && endOf(c) > frame && !isLocked(p, c));
   const sel = at.filter((c) => ids.includes(c.id));
   return sel.length ? sel : at;
 }
@@ -264,6 +272,7 @@ export function remove(p, ids, ripple) {
 export function closeGaps(p, layers) {
   let moved = 0;
   for (const l of layers) {
+    if (p.locked?.includes(l)) continue;
     let at = 0;
     for (const c of p.clips.filter((k) => k.layer === l).sort((a, b) => a.start - b.start)) {
       if (c.start !== at) { c.start = at; moved++; }
@@ -296,6 +305,7 @@ export function trimTo(p, orig, side, frame) {
 
 // 速さを変える。使う範囲はそのままで長さが変わり、後ろに重なるぶんは押し出す
 export function setSpeed(p, c, speed) {
+  if (c.frz) return;
   const old = c.speed || 1, oldEnd = endOf(c);
   // とても速くすると長さが数コマに丸まるので、等速での長さを覚えておき、戻したときに同じ長さになるようにする
   const len = c.full?.dur === c.dur && c.full.speed === old ? c.full.len : c.dur * old;
@@ -310,6 +320,7 @@ export function setSpeed(p, c, speed) {
 
 // 速度カーブを付ける・直す・外す（pts が null）。使う範囲はそのままで長さが変わる
 export function setCurve(p, c, pts) {
+  if (c.frz) return;
   const oldEnd = endOf(c), sp = c.speed || 1, keep = c.span, len = keep?.dur === c.dur && keep.sp === sp && keep.in === c.in ? keep.len : (srcTime(p, c, c.dur) - c.in) * p.fps; // len: 等速で使うフレーム数。丸めが積もらないように覚えておく
   const dur = Math.max(1, Math.round(len / sp / (pts ? curveMean(pts) : 1)));
   delete c.curve; scaleKeys(c, dur / c.dur);
@@ -329,7 +340,51 @@ export function changeFps(p, fps) {
     scaleKeys(c, k); scaleText(c, k); scaleClip(c, k); if (c.flN) c.flN = Math.max(1, Math.round(c.flN * k));
     for (const t of ['tin', 'tout']) if (c[t]) c[t] = { ...c[t], dur: Math.max(1, Math.round(c[t].dur * k)) };
   }
+  if (p.marks) p.marks = p.marks.map((m) => ({ ...m, f: Math.round(m.f * k) }));
+  if (p.range) p.range = [Math.round(p.range[0] * k), Math.max(Math.round(p.range[0] * k) + 1, Math.round(p.range[1] * k))];
   p.fps = fps;
+}
+
+// ---- 一時停止。再生位置の絵を secs 秒止め、続きを後ろへ送る。止めているあいだは音も出ない
+export function freeze(p, frame, ids, secs) {
+  const n = Math.max(1, Math.round(secs * p.fps)), made = [];
+  const list = p.clips.filter((c) => kindOf(p, c) === 'video' && !c.frz && !isLocked(p, c) && c.start <= frame && endOf(c) > frame), sel = list.filter((c) => ids.includes(c.id));
+  for (const c of sel.length ? sel : list) {
+    const at = frame - c.start, still = { ...structuredClone(c), id: newId(), frz: true, in: srcTime(p, c, at), start: frame, dur: n, tin: null, tout: null, cin: null, cout: null };
+    for (const id of ['curve', 'speed', 'full', 'span']) delete still[id];
+    if (at) { const end = endOf(c), [r] = splitOne(p, c, at); r.start += n; for (const k of p.clips) if (k !== r && k.layer === c.layer && k.start >= end) k.start += n; } else { still.tin = c.tin; still.cin = c.cin; for (const k of p.clips) if (k.layer === c.layer && k.start >= frame) k.start += n; c.tin = null; c.cin = null; }
+    shiftKeys(still, at); // 動きは止めた時刻の値で止める
+    for (const id of Object.keys(still.keys || {})) still[id] = valueAt(still, id, 0);
+    delete still.keys; delete still.rep;
+    p.clips.push(still); made.push(still);
+  }
+  return made;
+}
+function splitOne(p, c, d) {
+  const r = { ...structuredClone(c), id: newId(), start: c.start + d, dur: c.dur - d, in: srcTime(p, c, d), tin: null, ain: null, cin: null };
+  shiftKeys(r, d); c.dur = d; c.tout = null; c.aout = null; c.cout = null; p.clips.push(r); return [r];
+}
+// ---- 素材だけを取りかえる。位置・動き・効果・長さは残す
+export function replaceMedia(p, c, m) {
+  const was = kindOf(p, c), sound = was === 'audio' || (was === 'missing' && mediaOf(p, c)?.kind === 'audio');
+  if (c.type || (m.kind === 'audio') !== sound) return false;
+  c.mediaId = m.id; delete c.rev; delete c.nr; delete c.org; delete c.lv; delete c.full; delete c.span;
+  if (m.kind === 'image') { c.in = 0; for (const id of ['curve', 'speed', 'frz']) delete c[id]; return true; }
+  if (c.frz) { c.in = Math.min(c.in, Math.max(0, m.duration - 0.05)); return true; }
+  const use = srcTime(p, c, c.dur) - c.in; if (c.in + use > m.duration) c.in = Math.max(0, m.duration - use);
+  c.dur = Math.min(c.dur, maxDur(p, c)); return true;
+}
+// ---- 逆再生とノイズ除去。元の素材（c.org）から作り直した素材を使う
+// want: { nr: 減らす dB, rev: { a, b } 逆向きにした秒の範囲 }。null なら元のまま
+export const wantOf = (c) => ({ nr: c.nr || 0, rev: c.rev || null });
+export const stepsOf = (w) => [...(w.nr ? [{ how: 'clean', nr: w.nr }] : []), ...(w.rev ? [{ how: 'rev', a: w.rev.a, b: w.rev.b }] : [])];
+export const usedRange = (p, c) => [c.in, Math.min(mediaOf(p, c).duration, srcTime(p, c, c.dur))];
+export function remade(p, c, w, m) {
+  const org = c.org ?? c.mediaId, end = srcTime(p, c, c.dur);
+  if (w.rev && !c.rev) c.in = 0; else if (!w.rev && c.rev) c.in = Math.max(0, c.rev.b - end);
+  c.mediaId = m.id; delete c.full; delete c.span;
+  for (const [k, v] of [['nr', w.nr], ['rev', w.rev], ['org', m.id === org ? null : org]]) if (v) c[k] = v; else delete c[k];
+  c.dur = Math.max(1, Math.min(c.dur, maxDur(p, c)));
 }
 
 export const nearestFps = (f) => FPS_LIST.reduce((a, b) => (Math.abs(b - f) < Math.abs(a - f) ? b : a));

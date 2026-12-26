@@ -16,7 +16,7 @@ const drop = (id) => fs.rmSync(file(id), { force: true });
 const load = (id) => { try { return JSON.parse(fs.readFileSync(file(id), 'utf8')); } catch { throw new Error('自動保存を読み込めません'); } };
 function list() {
   return files().flatMap(({ id, at }) => {
-    try { const { file: f, project: p } = load(id); return [{ id, at, file: f, clips: p.clips.length, secs: Math.max(0, ...p.clips.filter((c) => c.type !== 'camera').map((c) => c.start + c.dur)) / p.fps }]; } catch { return []; } // 壊れたものは出さない
+    try { const { file: f, project: p } = load(id); return [{ id, at, file: f, clips: p.clips.length, secs: Math.max(0, ...p.clips.filter((c) => c.type !== 'camera' && c.type !== 'adjust').map((c) => c.start + c.dur)) / p.fps }]; } catch { return []; } // 壊れたものは出さない
   });
 }
 module.exports = { init, save, drop, load, list, writeSafe };

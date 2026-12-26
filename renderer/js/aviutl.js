@@ -2,7 +2,7 @@
 // 形式は UTF-8 の INI。フレームとレイヤーは 0 から。最後のフレームも含む
 import { mediaOf, kindOf, endOf, totalFrames } from './model.js';
 import { valueAt, srcTime, EASES } from './anim.js';
-import { pointsOf, straight, lost, noteLost } from './items.js';
+import { pointsOf, straight, lost, noteLost, noteSound } from './items.js';
 
 const VERSION = 2011700; // 形式を確かめた AviUtl2 の版（2.1.17）
 const BLEND = { 'source-over': '通常', lighter: '加算', multiply: '乗算', screen: 'スクリーン', overlay: 'オーバーレイ', lighten: '比較(明)', darken: '比較(暗)', difference: '差分' };
@@ -19,9 +19,9 @@ export function toAviutl(p, { project = true, linesOf = (c) => c.text.split('\n'
   const sound = (c, m) => [[['effect.name', '音声ファイル'], ['再生位置', `${f3(c.in)},${f3(srcTime(p, c, c.dur))},再生範囲,0`], ['再生速度', f2((c.speed || 1) * 100)], ['ファイル', m.path], ['トラック', 0], ['ループ再生', 0]], [['effect.name', '音声再生'], ['音量', f2(valueAt(c, 'volume', 0))], ['左右', '0.00']]];
   for (const c of clips) {
     const kind = kindOf(p, c), m = mediaOf(p, c);
-    if (['camera', 'group', 'particle', 'wave', 'deco', 'flip', 'draw', 'missing'].includes(kind)) { L.add({ camera: 'カメラ', group: 'グループの動き', particle: '粒', wave: '音の波形', deco: '背景・飾り', flip: '絵の切り替え', draw: 'コマ描き', missing: '見つからない素材' }[kind]); continue; }
+    if (['camera', 'adjust', 'group', 'particle', 'wave', 'deco', 'flip', 'draw', 'missing'].includes(kind)) { L.add({ camera: 'カメラ', adjust: '調整レイヤー', group: 'グループの動き', particle: '粒', wave: '音の波形', deco: '背景・飾り', flip: '絵の切り替え', draw: 'コマ描き', missing: '見つからない素材' }[kind]); continue; }
     if (m?.psd) { L.add('PSD 立ち絵'); continue; }
-    if (kind === 'audio') { if (c.keys?.volume?.length > 1) L.add('音量の動き'); if (c.curve) L.add('速度カーブ'); add(c, c.layer, [0, c.dur - 1], ...sound(c, m)); continue; }
+    if (kind === 'audio') { if (c.keys?.volume?.length > 1) L.add('音量の動き'); if (c.curve) L.add('速度カーブ'); noteSound(L, c); add(c, c.layer, [0, c.dur - 1], ...sound(c, m)); continue; }
     if (kind === 'voice') { add(c, spare(c), [0, c.dur - 1], ...sound(c, m)); if (c.sub === false) continue; }
     if (kind === 'shape' && !SHAPE[c.shape]) { L.add('線・手描き・矢印などの図形'); continue; }
     noteLost(L, c, ['フェード', 'ぼかし・モザイク', '光・影', '色の調整', '反転', '切り抜き・角の丸み']);

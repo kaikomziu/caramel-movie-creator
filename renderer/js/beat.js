@@ -22,7 +22,7 @@ export const nearBeat = (p, f, step = 1) => { const n = countAt(p, f, step), a =
 
 // 選んだクリップを step 拍ごとに切る。できたクリップ全部の id を返す
 export function cutAtBeats(p, ids, step) {
-  const all = new Set(ids.filter((id) => { const c = p.clips.find((k) => k.id === id); return c && c.type !== 'camera'; })), sel = p.clips.filter((c) => all.has(c.id));
+  const all = new Set(ids.filter((id) => { const c = p.clips.find((k) => k.id === id); return c && c.type !== 'camera' && c.type !== 'adjust' && !p.locked?.includes(c.layer); })), sel = p.clips.filter((c) => all.has(c.id));
   if (!sel.length) return { ids: [], cuts: 0 };
   const from = Math.min(...sel.map((c) => c.start)), to = Math.max(...sel.map(endOf)); let cuts = 0;
   for (const { f } of beatsIn(p, from + 1, to - 1, step)) {

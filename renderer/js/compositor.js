@@ -10,7 +10,7 @@ import { drawDeco } from './deco.js';
 import { picOf } from './flip.js';
 import { celAt, celImage } from './cels.js';
 import { swaysAt, bend } from './sway.js';
-import { warp, effect, mul, from2d, turn, toQuad, apply } from './gl.js';
+import { warp, effect, luma, mul, from2d, turn, toQuad, apply } from './gl.js';
 import { animated, textMove, spans, rank } from './textanim.js';
 
 export const BLENDS = { 'source-over': '通常', lighter: '加算', screen: 'スクリーン', multiply: '乗算', overlay: 'オーバーレイ', 'soft-light': 'ソフトライト', darken: '比較（暗）', lighten: '比較（明）', difference: '差の絶対値' };
@@ -347,7 +347,7 @@ function layer(like, deep = false) { // deep: 何枚も足し合わせるとき�
   let g = free[deep].pop();
   if (!g) { const cv = canvas(width, height); g = (deep && cv.getContext('2d', { colorType: 'float16' })) || cv.getContext('2d'); g.deep = deep; }
   if (g.canvas.width !== width || g.canvas.height !== height) { g.canvas.width = width; g.canvas.height = height; }
-  g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.filter = 'none'; g.clearRect(0, 0, width, height);
+  g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.filter = 'none'; g.clearRect(0, 0, width, height); g.solid = false;
   return g;
 }
 const done = (g) => { if (free[g.deep].length < 6) free[g.deep].push(g); };
@@ -435,7 +435,7 @@ function drawCore(g, p, it, q, getImage, z, plain) {
   if (c.type === 'group') {
     const inner = (o) => { place(o); o.translate(-p.width / 2 - (c.px || 0), -p.height / 2 - (c.py || 0)); o.scale(1 / q, 1 / q); drawList(o, p, it.children, q, getImage, z * k); };
     const deep = deepOf(p, c, t, c.pw, c.ph, k, n, d);
-    if (alpha === 1 && op === 'source-over' && fx.filter === 'none' && !fx.glow && !c.mask && !lv && !deep) inner(g); // 何も掛けないなら直接描く（速い）
+    if (alpha === 1 && op === 'source-over' && fx.filter === 'none' && !fx.glow && !c.mask && !lv && !deep && !it.children.some((k) => k.c.type === 'adjust')) inner(g); // 何も掛けないなら直接描く（速い）
     else {
       const l = layer(g), base0 = g.getTransform();
       l.setTransform(base0); l.save(); inner(l); l.restore();
@@ -556,6 +556,29 @@ export function lookThrough(o, p, v, q = 1, turn = Math.PI / 180) {
   const x = (p.width / 2) * q, y = (p.height / 2) * q;
   o.translate(x, y); o.scale(v.zoom, v.zoom); o.rotate(-v.rot * turn); o.translate(-x - v.x * q, -y - v.y * q);
 }
+// 調整レイヤー。ここまでに描いた絵の全体に、効果を掛ける
+function adjust(g, p, it, q, z) {
+  const { c, t } = it, v = (id) => valueAt(c, id, t), W = g.canvas.width, H = g.canvas.height, T = g.getTransform(), alpha = (v('opacity') / 100) * it.trans.reduce((k, r) => k * (r.role === 'under' ? 1 - r.k : r.k), 1), u = q * z;
+  if (alpha <= 0) return;
+  const none = { gl: 0, zb: 0, sb: 0, dx: 0, dy: 0, wh: 0, cell: 0, view: null }, fx = effects(c, t, u), lv = lively(p, c, t, none, none, (u * p.height) / 1080, q), mosaic = v('mosaic');
+  if (fx.filter === 'none' && !fx.glow && !lv && mosaic < 1) return;
+  const a = layer(g), b = layer(g); a.drawImage(g.canvas, 0, 0); let src = a.canvas;
+  const mid = new DOMPoint((p.width / 2) * q, (p.height / 2) * q).matrixTransform(T);
+  if (mosaic >= 1) {
+    const w = Math.max(1, Math.round(W / (mosaic + 1) / u)), h = Math.max(1, Math.round(H / (mosaic + 1) / u)), [s, sg] = stage(2, w, h);
+    sg.imageSmoothingQuality = 'high'; sg.drawImage(src, 0, 0, w, h); a.clearRect(0, 0, W, H); a.imageSmoothingEnabled = false; a.drawImage(s, 0, 0, w, h, 0, 0, W, H); a.imageSmoothingEnabled = true;
+  }
+  if (lv) src = effect(src, { ...lv, cx: mid.x, cy: mid.y, rad: (Math.hypot(p.width, p.height) / 2) * u });
+  blit(b, { canvas: src }, { filter: fx.filter });
+  if (g.solid && fx.filter.includes('blur(')) for (let i = 0; i < 5; i++) b.drawImage(b.canvas, 0, 0); // ぼかすと画面の端が透ける。同じ絵を重ねて、色を変えずに透けをなくす
+  if (fx.glow > 0) blit(b, { canvas: src }, { alpha: fx.glow / 100, op: 'lighter', filter: fx.glowFilter });
+  const place = (m) => { m.setTransform(T); m.translate((p.width / 2) * q, (p.height / 2) * q); m.scale(q, q); };
+  if (c.mask) applyMask(b, c, t, p.width, p.height, u, place);
+  // 掛けたところだけ、元の絵と入れ替える（元の絵 × (1 − 濃さ) ＋ 効果のあとの絵 × 濃さ）
+  const hole = layer(g); hole.fillStyle = '#fff'; hole.fillRect(0, 0, W, H); if (c.mask) applyMask(hole, c, t, p.width, p.height, u, place);
+  blit(g, hole, { alpha, op: 'destination-out' }); blit(g, b, { alpha, op: 'lighter' });
+  done(a); done(b); done(hole);
+}
 function drawList(g, p, items, q, getImage, z, cam) {
   const one = (o, it, plain) => {
     const k = cam ? valueAt(it.c, 'cam', it.t) / 100 : 0, view = k > 0 && camFor(cam, k), n = view ? z * view.zoom : z;
@@ -563,17 +586,21 @@ function drawList(g, p, items, q, getImage, z, cam) {
     for (const e of copies(p, it) || [it]) if (!(it.c.mblur && drawBlur(o, p, e, q, getImage, n))) drawCore(o, p, e, q, getImage, n, plain);
     if (view) o.restore();
   };
+  // 切り抜きの土台。「下の形で切り抜く」が続くときは、同じ土台を使う
   let below = null;
-  for (const it of items) {
+  const seen = items.filter(({ c }) => { const k = kindOf(p, c); return !(k === 'audio' || k === 'camera' || k === 'missing' || (k === 'voice' && c.sub === false)); }), drawn = seen.filter(({ c }) => c.type !== 'adjust');
+  const onlyShape = (it) => { for (let i = drawn.indexOf(it) + 1; i > 0 && drawn[i]?.c.matte; i++) if (drawn[i].c.matteHide) return true; return false; };
+  for (const it of seen) {
+    if (it.c.type === 'adjust') { adjust(g, p, it, q, z); continue; }
     const kind = kindOf(p, it.c);
-    if (kind === 'audio' || kind === 'camera' || kind === 'missing' || (kind === 'voice' && it.c.sub === false)) continue;
-    if (it.c.matte && below) { // すぐ下にあるものの形で切り抜く
+    if (it.c.matte && below) {
       const a = layer(g), b = layer(g);
       a.setTransform(g.getTransform()); b.setTransform(g.getTransform());
       one(a, it, true); one(b, below, true);
-      blit(a, b, { op: 'destination-in' }); blit(g, a, { op: blendOf(it.c) });
-      done(a); done(b);
-    } else one(g, it);
+      blit(a, it.c.matteL ? { canvas: luma(b.canvas) } : b, { op: it.c.matteInv ? 'destination-out' : 'destination-in' }); blit(g, a, { op: blendOf(it.c) });
+      done(a); done(b); continue;
+    }
+    if (!onlyShape(it)) one(g, it);
     below = it;
   }
 }
@@ -590,13 +617,14 @@ export function renderFrame(g, p, f, q, getImage, quick) {
   blurMax = quick ? 7 : 24; freshSound();
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.filter = 'none';
-  g.fillStyle = '#000'; g.fillRect(0, 0, g.canvas.width, g.canvas.height);
+  if (g.bare) g.clearRect(0, 0, g.canvas.width, g.canvas.height); else { g.fillStyle = '#000'; g.fillRect(0, 0, g.canvas.width, g.canvas.height); } // bare: 背景が透明なまま描く
+  g.solid = !g.bare;
   const items = itemsAt(p, f), c = cameraClip(p, f), n = c?.mblur ? camBlur(p, c, f, q) : 0;
   if (n < 2) { drawList(g, p, items, q, getImage, 1, cameraAt(p, f, c)); return; }
   // カメラのモーションブラー: シャッターが開いている間のカメラで何枚も描いて平均する
   const open = valueAt(c, 'mb', f - c.start) / 100, sum = layer(g, true), one = layer(g);
   for (let i = 0; i < n; i++) {
-    one.setTransform(1, 0, 0, 1, 0, 0); one.fillStyle = '#000'; one.fillRect(0, 0, one.canvas.width, one.canvas.height);
+    one.setTransform(1, 0, 0, 1, 0, 0); if (g.bare) one.clearRect(0, 0, one.canvas.width, one.canvas.height); else { one.fillStyle = '#000'; one.fillRect(0, 0, one.canvas.width, one.canvas.height); }
     drawList(one, p, items, q, getImage, 1, cameraAt(p, f + open * ((i + 0.5) / n - 0.5), c));
     blit(sum, one, { alpha: 1 / n, op: 'lighter' });
   }

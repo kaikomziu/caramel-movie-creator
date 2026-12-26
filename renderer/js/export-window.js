@@ -5,6 +5,7 @@ import { YuvReader } from './yuv.js';
 import { spectra, needsSound, heard } from './sound.js';
 import { loadPsd } from './puppet.js';
 import { picsOf, picOf } from './flip.js';
+import { listen } from './duck.js';
 import { registerFonts, loadUsed } from './fontface.js';
 
 const { ipcRenderer } = window.require('electron');
@@ -45,9 +46,9 @@ async function loadImage(m) {
 }
 
 let cv, reader;
-async function compose({ project: p, chunk, stdin, start, part, frameArgs, stopIfCanceled, yuv, count }) {
+async function compose({ project: p, chunk, stdin, start, part, frameArgs, stopIfCanceled, yuv, alpha, count }) {
   cv ||= new OffscreenCanvas(p.width, p.height);
-  const g = cv.getContext('2d', { alpha: false });
+  const g = cv.getContext('2d', { alpha: !!alpha, willReadFrequently: !yuv }); g.bare = !!alpha; // bare: 背景を黒で塗らない
   if (yuv) reader ||= new YuvReader(p.width, p.height);
   const write = async (b) => {
     if (stdin.destroyed) return;
@@ -94,6 +95,7 @@ ipcRenderer.on('job:start', async (_e, { project, out, opt, app }) => {
       const { spectrum } = window.require(path.join(app, 'src', 'spectrum.js'));
       for (const m of heard(project)) spectra.set(m.id, await spectrum(m.path));
     }
+    const { peaks } = window.require(path.join(app, 'src', 'media.js')); await listen(project, (m) => peaks(m.path));
     const { startExport } = window.require(path.join(app, 'src', 'exporter.js'));
     let last = 0;
     job = startExport(project, out, opt, (s) => { const n = Date.now(); if (n - last > 100) { last = n; ipcRenderer.send('job:progress', s); } }, compose);

@@ -2,6 +2,8 @@
 let S;
 const VERT = '#version 300 es\nin vec4 a;in vec2 b;out vec2 v;void main(){v=b;gl_Position=a;}';
 const WARP = '#version 300 es\nprecision highp float;in vec2 v;uniform sampler2D s;out vec4 o;void main(){o=texture(s,v);}';
+// 明るさを透明さに変える（明るさで切り抜くとき）
+const LUMA = '#version 300 es\nprecision highp float;in vec2 v;uniform sampler2D s;out vec4 o;void main(){vec4 c=texture(s,v);o=vec4(dot(c.rgb,vec3(.2126,.7152,.0722)));}';
 const FX = `#version 300 es
 precision highp float;in vec2 v;uniform sampler2D s;out vec4 o;
 uniform vec2 R,C,dir;uniform vec4 vw;uniform float rad,unit,time,seed,gl,rgb,wave,wl,wp,vhs,zb,sb,twist,bulge,noise,vig,wh,cell;
@@ -56,7 +58,7 @@ function setup() {
     if (!i && any) G.texParameterf(G.TEXTURE_2D, any.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, G.getParameter(any.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
     return t;
   });
-  S = { cv, G, warp: prog(WARP), fx: prog(FX), tex };
+  S = { cv, G, warp: prog(WARP), luma: prog(LUMA), fx: prog(FX), tex };
   cv.addEventListener('webglcontextlost', () => { S = null; }); // GPU がリセットされたら、次に使うときに作り直す
 }
 function begin(pr, i, img, W, H) {
@@ -81,6 +83,11 @@ export function mesh(img, at, nx, ny, W, H) {
   const put = (i, j) => { const k = (j * (nx + 1) + i) * 4; out[n++] = at[k]; out[n++] = at[k + 1]; out[n++] = 0; out[n++] = 1; out[n++] = at[k + 2]; out[n++] = at[k + 3]; };
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { put(i, j); put(i + 1, j); put(i, j + 1); put(i + 1, j); put(i + 1, j + 1); put(i, j + 1); }
   G.bufferData(G.ARRAY_BUFFER, out, G.STREAM_DRAW); G.drawArrays(G.TRIANGLES, 0, nx * ny * 6);
+  return cv;
+}
+export function luma(img) {
+  const { G, cv } = begin('luma', 1, img, img.width, img.height);
+  G.bufferData(G.ARRAY_BUFFER, new Float32Array([-1, 1, 0, 1, 0, 0, 1, 1, 0, 1, 1, 0, -1, -1, 0, 1, 0, 1, 1, -1, 0, 1, 1, 1]), G.STREAM_DRAW); G.drawArrays(G.TRIANGLE_STRIP, 0, 4);
   return cv;
 }
 const NAMES = ['rad', 'unit', 'time', 'seed', 'gl', 'rgb', 'wave', 'wl', 'wp', 'vhs', 'zb', 'sb', 'twist', 'bulge', 'noise', 'vig', 'wh', 'cell'];

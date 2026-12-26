@@ -25,21 +25,33 @@ export function settingsDialog(p, apply) {
 }
 
 export function exportDialog(p, name) {
-  const total = totalFrames({ ...p, clips: p.clips.filter((c) => !p.hidden.includes(c.layer)) });
+  const total = totalFrames({ ...p, clips: p.clips.filter((c) => !p.hidden.includes(c.layer)) }), range = p.range && [Math.min(total, p.range[0]), Math.min(total, p.range[1])], ranged = !!range && range[1] > range[0];
   const credits = creditsOf(p);
   show(`<h2>動画を書き出す</h2><div class="body" id="form">
+    <label class="field"><span>形式</span><select id="fmt"><option value="mp4">MP4 動画（ふつうはこれ）</option><option value="gif">GIF アニメ（音なし・60 秒まで）</option><option value="webm">WebM 動画（背景が透明）</option><option value="mov">MOV 動画（背景が透明・編集ソフト用。大きい）</option><option value="wav">WAV 音声（音だけ）</option><option value="mp3">MP3 音声（音だけ）</option></select></label>
+    <label class="field" ${ranged ? '' : 'hidden'}><span>範囲</span><select id="rng"><option value="all">全体（${timecode(total, p.fps)}）</option>${ranged ? `<option value="part" selected>選んだ範囲だけ（${timecode(range[0], p.fps)} 〜 ${timecode(range[1], p.fps)}）</option>` : ''}</select></label>
     <div class="field"><span>書き出し先</span><div class="inline"><input id="out" readonly placeholder="保存する場所を選んでください" aria-label="書き出し先"><button id="pick">選ぶ</button></div></div>
-    <label class="field"><span>画質</span><select id="q"><option value="high">高画質（ファイル大きめ）</option><option value="normal" selected>標準</option><option value="small">軽い（ファイル小さめ）</option></select></label>
-    <label class="field"><span>処理方法</span><select id="enc"><option value="auto">自動（NVIDIA の GPU が使えれば使う）</option><option value="cpu">CPU（遅いがきれい）</option></select></label>
-    <div class="field"><span>内容</span><span>MP4 (H.264 + AAC) ／ ${p.width}×${p.height} ／ ${p.fps}fps ／ ${timecode(total, p.fps)}</span></div>
+    <div class="field" data-for="gif"><span>GIF の大きさ</span><div class="inline"><select id="gw" aria-label="GIF の幅">${[320, 480, 640, 800].map((n) => `<option value="${n}" ${n === 480 ? 'selected' : ''}>幅 ${n}</option>`).join('')}</select><select id="gf" aria-label="GIF のなめらかさ">${[10, 15, 25].map((n) => `<option value="${n}" ${n === 15 ? 'selected' : ''}>毎秒 ${n} コマ</option>`).join('')}</select></div></div>
+    <label class="check" data-for="gif webm mov"><input id="al" type="checkbox" checked>何もないところを透明にする</label>
+    <label class="field" data-for="mp4 webm mp3"><span>画質</span><select id="q"><option value="high">高画質（ファイル大きめ）</option><option value="normal" selected>標準</option><option value="small">軽い（ファイル小さめ）</option></select></label>
+    <label class="field" data-for="mp4"><span>処理方法</span><select id="enc"><option value="auto">自動（NVIDIA の GPU が使えれば使う）</option><option value="cpu">CPU（遅いがきれい）</option></select></label>
+    <div class="field"><span>内容</span><span id="what"></span></div>
     ${credits.length ? '<div class="field"><span>声のクレジット</span><div class="inline"><input id="cr" readonly aria-label="声のクレジット"><button id="crCopy">コピー</button></div></div><p class="note">動画の説明欄などに書いてください。使える範囲は話し手ごとの利用規約で決まっています。</p>' : ''}</div>
     <div class="body" id="prog" hidden><div id="ptxt" role="status">準備中</div><progress id="bar" max="1" value="0"></progress></div>
     <div class="body err" id="er" hidden></div>
     <div class="btns"><button id="no">閉じる</button><button class="primary" id="go" disabled>書き出す</button></div>`);
   if (credits.length) { $('#cr').value = credits.join(' / '); $('#crCopy').onclick = () => { $('#cr').select(); document.execCommand('copy'); $('#crCopy').textContent = 'コピーしました'; }; }
   let out = null, state = 'form', t0 = 0;
-  const pick = async () => { const f = await cmc.call('export:pick', name); if (f) { out = f; $('#out').value = f; $('#go').disabled = false; } };
+  const pick = async () => { const f = await cmc.call('export:pick', name, $('#fmt').value); if (f) { out = f; $('#out').value = f; $('#go').disabled = false; } };
   const fail = (m) => { $('#er').hidden = false; $('#er').textContent = m; };
+  // 形式ごとに、関係のある欄だけを出す
+  const span = () => ($('#rng').value === 'part' ? range : null), draw = () => {
+    const f = $('#fmt').value, r = span(), size = `${p.width}×${p.height} ／ ${p.fps}fps ／ `; for (const d of dlg.querySelectorAll('[data-for]')) d.hidden = !d.dataset.for.split(' ').includes(f);
+    dlg.querySelector('[data-for*=mp3] span').textContent = f === 'mp3' ? '音質' : '画質';
+    $('#what').textContent = `${{ mp4: `MP4 (H.264 + AAC) ／ ${size}`, gif: `GIF ／ 幅 ${Math.min(p.width, $('#gw').value)} ／ 毎秒 ${Math.min(p.fps, $('#gf').value)} コマ ／ `, webm: `WebM (VP9 + Opus) ／ ${size}`, mov: `MOV (ProRes 4444) ／ ${size}`, wav: 'WAV (48kHz・16bit) ／ ', mp3: 'MP3 ／ ' }[f]}${timecode(r ? r[1] - r[0] : total, p.fps)}`;
+  };
+  for (const id of ['#rng', '#gw', '#gf']) $(id).onchange = draw;
+  $('#fmt').onchange = () => { out = null; $('#out').value = ''; $('#go').disabled = true; $('#er').hidden = true; draw(); }; draw();
   $('#pick').onclick = () => pick().catch((e) => fail(e.message));
   $('#no').onclick = () => { if (state === 'run') { $('#no').disabled = true; $('#ptxt').textContent = '中止しています'; cmc.call('export:cancel'); } else dlg.close(); };
   progress = (s) => {
@@ -54,7 +66,7 @@ export function exportDialog(p, name) {
     state = 'run'; locked = true; t0 = Date.now();
     $('#form').hidden = true; $('#prog').hidden = false; $('#er').hidden = true; $('#go').hidden = true; $('#no').textContent = '中止';
     try {
-      const r = await cmc.call('export:start', p, out, { quality: $('#q').value, encoder: $('#enc').value });
+      const r = await cmc.call('export:start', p, out, { quality: $('#q').value, encoder: $('#enc').value, format: $('#fmt').value, range: span(), alpha: $('#al').checked, gifWidth: Number($('#gw').value), gifFps: Number($('#gf').value) });
       state = 'done';
       $('#bar').value = 1;
       $('#ptxt').textContent = `書き出しました（${((Date.now() - t0) / 1000).toFixed(1)} 秒・${r.encoder}）`;
@@ -81,8 +93,20 @@ export function scriptDialog(voice, say) {
     try { await voice.add(l, Number($('#gp').value) || 0); dlg.close(); } catch (e) { er.textContent = e.message; $('#ok').disabled = false; $('#ok').textContent = '再生位置から入れる'; }
   };
 }
+// 1 行の文字か数を聞く。やめたら null。colors があれば色も選べる
+export function askDialog({ title, label, value = '', number, colors, color, note = '', ok = '決める', extra }) {
+  return new Promise((done) => {
+    let got = null;
+    show(`<h2></h2><div class="body"><label class="field"><span></span><input id="v" ${number ? `type="number" min="${number[0]}" max="${number[1]}" step="${number[2]}"` : 'type="text" maxlength="60"'}></label>${colors ? `<div class="field"><span>色</span><div class="inline swatches">${colors.map((c) => `<button data-c="${c}" style="background:${c}" aria-label="色 ${c}" aria-pressed="${c === color}"></button>`).join('')}</div></div>` : ''}<p class="note"></p></div><div class="btns">${extra ? '<button id="ex"></button>' : ''}<button data-close>やめる</button><button class="primary" id="ok"></button></div>`);
+    $('h2').textContent = title; $('.field span').textContent = label; $('#v').value = value; $('.note').textContent = note; $('#ok').textContent = ok; if (extra) { $('#ex').textContent = extra; $('#ex').onclick = () => { got = { extra: true }; dlg.close(); }; }
+    for (const b of dlg.querySelectorAll('[data-c]')) b.onclick = () => { color = b.dataset.c; for (const q of dlg.querySelectorAll('[data-c]')) q.setAttribute('aria-pressed', q === b); };
+    const go = () => { let v = $('#v').value.trim(); if (number) { v = Math.min(number[1], Math.max(number[0], Number(v) || number[0])); } got = { value: v, color }; dlg.close(); };
+    $('#ok').onclick = go; $('#v').onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); go(); } };
+    $('#v').select(); dlg.addEventListener('close', () => done(got), { once: true });
+  });
+}
 export function helpDialog() {
-  const k = [['Ctrl+K', '機能の名前を打って呼び出す'], ['N', '吸い付きを入れる / 切る'], ['Space', '再生 / 一時停止'], ['← → （Shift で 10 倍）', '1 フレームずつ移動'], ['↑ ↓', '前後の切れ目へ移動'], ['S', '再生位置で分割'], ['Q / W', '左 / 右を切る'], ['Shift+Q / Shift+W', '左 / 右を切って詰める'],
+  const k = [['Ctrl+K', '機能の名前を打って呼び出す'], ['N', '吸い付きを入れる / 切る'], ['Space', '再生 / 一時停止'], ['← → （Shift で 10 倍）', '1 フレームずつ移動'], ['↑ ↓', '前後の切れ目へ移動'], ['S', '再生位置で分割'], ['F', 'その場で止める（一時停止）'], ['I / O（Shift+I で消す）', '範囲の始まり / 終わりを決める'], ['L', 'くり返し再生'], ['P', '目印を付ける・直す'], ['Shift+↑ ↓', '前後の目印へ'], ['R', 'マイクで録音'], ['A', '調整レイヤー'], ['U', '下のオブジェクトでクリッピング'], ['Ctrl+Shift+E', '今のコマを画像に保存'], ['Q / W', '左 / 右を切る'], ['Shift+Q / Shift+W', '左 / 右を切って詰める'],
     ['Delete / Shift+Delete', '削除 / 削除して詰める'], ['G', 'すき間を詰める'], ['B', '拍（BPM）を調べる・決める'], ['Shift+B', '選んだクリップを拍で切り分ける'], ['D', 'コマ描きを始める / やめる'], ['コマ描き中の B H F E I', 'ペン・うしろに描く・塗りつぶし・消しゴム・色を取る'], ['コマ描き中の N D , . [ ]', '新しいコマ・写して足す・前後のコマ・筆の太さ'], ['M', '無音のところを切って詰める'], ['Ctrl+Shift+C / Ctrl+Shift+V', '見た目だけをコピー / 貼り付け'], ['プレビューの角を Ctrl+ドラッグ', '四隅を別々に引っぱって変形'], ['Shift+ドラッグ', 'タイムラインで囲んで、キーフレームをまとめて選ぶ'], ['Alt+◆ をドラッグ', '選んだキーフレームの間を伸び縮みさせる'], ['T', 'テキストを追加'], ['C', '2D カメラを置く。選んでプレビューをドラッグで向き、ホイールでズーム'], ['V', 'セリフの入力欄へ（Enter で声と字幕が入る）'], ['Ctrl+G / Ctrl+Shift+G', 'グループにまとめる / 解く'], ['プレビューでダブルクリック', 'グループの中身を選ぶ'], ['K', 'キーフレームを打つ（位置・大きさ・回転・不透明度）'], ['設定の ◆', 'その項目だけキーフレームを打つ / 消す'], ['タイムラインの ◆ をドラッグ', 'キーフレームの時刻を動かす'], ['プレビューの枠をドラッグ', '移動・拡大・回転（Shift でまっすぐ / 15° ずつ）'], ['項目名をダブルクリック', '元の値に戻す'], ['クリップの端をドラッグ', '長さを変える'], ['Ctrl+クリック', '複数選択'], ['Alt を押しながらドラッグ', '吸い付きを切る'], ['Ctrl+ホイール', 'タイムラインの拡大・縮小'], ['Alt+ホイール', '横スクロール'], ['レイヤー名をクリック', 'レイヤーの表示 / 非表示']];
   show(`<h2>操作方法</h2><div class="body"><table>${k.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('')}</table>
     <p>カットは、選んだクリップに効きます。何も選んでいないときは、再生位置にある全レイヤーが対象です。<br>レイヤーは番号が大きいほど手前に表示されます。</p></div><div class="btns"><button data-close>閉じる</button></div>`);

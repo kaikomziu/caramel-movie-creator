@@ -7,9 +7,10 @@ const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { findTool, run } = require('./media');
+const { findTool, run, peaks } = require('./media');
 const { warpAudio } = require('./warp');
 const A = require('../renderer/js/anim.js');
+const D = require('../renderer/js/duck.js');
 
 const RATE = 48000;
 const PREROLL = 0.5; // 頭出しのずれを防ぐため、少し手前から読む
@@ -18,6 +19,13 @@ const QUALITY = {
   normal: { crf: 21, cq: 25, audio: '192k' },
   small: { crf: 27, cq: 32, audio: '128k' },
 };
+// 書き出せる形。alpha: 背景を透明にできる  sound: 音だけ  mute: 音なし
+const FORMATS = {
+  mp4: { ext: 'mp4', name: 'MP4 動画' }, gif: { ext: 'gif', name: 'GIF アニメ', alpha: true, mute: true },
+  webm: { ext: 'webm', name: 'WebM 動画（背景が透明）', alpha: true }, mov: { ext: 'mov', name: 'MOV 動画（背景が透明）', alpha: true },
+  wav: { ext: 'wav', name: 'WAV 音声', sound: true }, mp3: { ext: 'mp3', name: 'MP3 音声', sound: true },
+};
+const GIF_MAX = 60; // 秒。色を決めるために全部のコマを覚えておくので、長いとメモリが足りなくなる
 const end = (c) => c.start + c.dur;
 const num = (n) => Number(n).toFixed(6);
 
@@ -33,7 +41,7 @@ function usable(project, kind) {
 
 function totalFrames(project) {
   const hidden = new Set(project.hidden || []);
-  return project.clips.filter((c) => !hidden.has(c.layer) && c.type !== 'camera').reduce((m, c) => Math.max(m, end(c)), 0);
+  return project.clips.filter((c) => !hidden.has(c.layer) && c.type !== 'camera' && c.type !== 'adjust').reduce((m, c) => Math.max(m, end(c)), 0);
 }
 
 // 分割しただけでつながっているクリップは 1 本に戻す（素材を何度も開かずに済む）
@@ -61,13 +69,14 @@ function busy(project, c) {
 }
 
 // 1 区間に入るクリップが max 個以下になるように分ける。project を渡すと、合成が要る区間（complex）も分ける
-function planChunks(clips, total, max, project) {
+// from: 範囲だけを書き出すときの始まり
+function planChunks(clips, total, max, project, from = 0) {
   const moves = project ? clips.map((c) => [c, busy(project, c)]) : [];
-  const edges = [...new Set([0, total, ...clips.flatMap((c) => [c.start, end(c), last(c)]), ...moves.flatMap(([, l]) => (l || []).flat())])].filter((f) => f >= 0 && f <= total).sort((a, b) => a - b);
+  const edges = [...new Set([from, total, ...clips.flatMap((c) => [c.start, end(c), last(c)]), ...moves.flatMap(([, l]) => (l || []).flat())])].filter((f) => f >= from && f <= total).sort((a, b) => a - b);
   const within = (a, b) => clips.filter((c) => c.start < b && last(c) > a);
   const complex = (a, b) => moves.some(([c, l]) => (l ? l.some(([s, e]) => s < b && e > a) : c.start < b && last(c) > a));
   const chunks = [];
-  let a = 0;
+  let a = from;
   for (let i = 1; i < edges.length; i++) {
     const next = edges[i + 1], cx = complex(edges[i - 1], edges[i]);
     if (next === undefined || (!cx && within(a, next).length > max) || cx !== complex(edges[i], next)) {
@@ -84,7 +93,7 @@ function part(c, chunk, fps) {
   const n = Math.min(last(c), chunk.b) - s;
   const src = A.srcTime({ fps }, c, s - c.start);
   const seek = Math.max(0, src - PREROLL);
-  if (c.curve) { // 速さが変わるときは、使う範囲の素材のコマを全部読んで、合成する側が選ぶ
+  if (c.curve || c.frz) { // 速さが変わるときと、止めているときは、使う範囲の素材のコマを全部読んで、合成する側が選ぶ
     const rate = c.media.fps || 30, first = Math.floor(src * rate + 1e-6), to = A.srcTime({ fps }, c, s - c.start + n), late = A.LATE / Math.max(fps, rate);
     return { off: s - chunk.a, t: s - c.start, n, pre: src - seek, seek, speed, read: to - seek + 0.5, rate, first, pick: (t) => Math.max(0, Math.floor((A.srcTime({ fps }, c, t) + late) * rate + 1e-6) - first) };
   }
@@ -189,7 +198,7 @@ function audioArgs(project, chunk, dir, warped) {
       args.push('-f', 'f32le', '-ar', String(RATE), '-ac', '1', '-i', gainFile(project, c, p, dir, `gain${chunk.a}-${i}.f32`));
       f.push(`[${inputs++}:a]aformat=sample_fmts=fltp,pan=stereo|c0=c0|c1=c0[g${i}]`, `${chain}aformat=sample_fmts=fltp[s${i}]`);
       chain = `[s${i}][g${i}]amultiply,`;
-    } else chain += `volume=${num(c.volume / 100)},`;
+    } else chain += `volume=${num((c.volume / 100) * A.lvOf(c))},`;
     f.push(`${chain}adelay=delays=${Math.round(p.off * spf)}S:all=1[a${i + 1}]`);
   });
   const n = chunk.clips.length + 1;
@@ -208,18 +217,40 @@ async function hasNvenc() {
 }
 
 // 書き出し用の画面が必要か
-const needsCompositor = (project) => planChunks(usable(project, 'video'), totalFrames(project), 8, project).some((c) => c.complex);
+const needsCompositor = (project, opt = {}) => {
+  const k = FORMATS[opt.format] || FORMATS.mp4, [a, b] = spanOf(project, opt); if (k.sound) return false;
+  return (k.alpha && opt.alpha !== false) || planChunks(usable(project, 'video'), b, 8, project, a).some((c) => c.complex);
+};
+// 書き出す範囲 [始まり, 終わり)
+function spanOf(project, opt) {
+  const total = totalFrames(project), r = opt.range; if (!r) return [0, total];
+  return [Math.max(0, Math.min(total, Math.round(r[0]))), Math.max(0, Math.min(total, Math.round(r[1])))];
+}
 
-function check(project, out) {
+function check(project, out, opt) {
   const { width, height, fps } = project;
   if (![width, height].every((n) => Number.isInteger(n) && n >= 16 && n <= 7680 && n % 2 === 0)) throw new Error('画面サイズが正しくありません');
   if (!Number.isInteger(fps) || RATE % fps || fps < 1 || fps > 240) throw new Error('フレームレートが正しくありません');
   if (!totalFrames(project)) throw new Error('タイムラインに何もありません');
+  const [a, b] = spanOf(project, opt); if (b <= a) throw new Error('選んだ範囲に何もありません');
+  if (opt.format === 'gif' && b - a > GIF_MAX * fps) throw new Error(`GIF は ${GIF_MAX} 秒までです。タイムラインで範囲を選んでから書き出してください`);
   for (const m of project.media) {
     if (!project.clips.some((c) => c.mediaId === m.id || c.pics?.includes(m.id))) continue;
     if (path.resolve(m.path).toLowerCase() === path.resolve(out).toLowerCase()) throw new Error('編集中の素材と同じファイルには書き出せません。別の名前にしてください');
     if (!fs.existsSync(m.path)) throw new Error(`素材が見つかりません: ${m.path}`);
   }
+}
+
+// MP4 以外のエンコーダーの設定。alpha なら、流れてくるのは透明さの付いた RGBA
+function other(kind, project, opt, q, af, alpha) {
+  const sound = ['-f', 'f32le', '-ar', String(RATE), '-ac', '2', '-i', af, '-map', '0:v', '-map', '1:a'], tag = ['-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709'];
+  if (kind.ext === 'gif') {
+    const w = Math.min(project.width, opt.gifWidth || 480), fps = Math.min(project.fps, opt.gifFps || 15), src = alpha ? '' : 'setparams=colorspace=bt709:range=tv,';
+    return ['-filter_complex', `[0:v]${src}fps=${fps},scale=${w}:-1:flags=lanczos,split[a][b];[a]palettegen=reserve_transparent=${alpha ? 1 : 0}:stats_mode=diff[p];[b][p]paletteuse=dither=sierra2_4a:diff_mode=rectangle${alpha ? ':alpha_threshold=128' : ''}`, '-loop', '0'];
+  }
+  const vf = (f) => ['-vf', `scale=out_color_matrix=bt709:out_range=tv,format=${f},setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv`];
+  if (kind.ext === 'webm') return [...sound, ...vf('yuva420p'), '-c:v', 'libvpx-vp9', '-crf', String(q.crf + 7), '-b:v', '0', '-auto-alt-ref', '0', '-row-mt', '1', '-cpu-used', '4', '-deadline', 'good', ...tag, '-c:a', 'libopus', '-b:a', q.audio];
+  return [...sound, ...vf('yuva444p10le'), '-c:v', 'prores_ks', '-profile:v', '4444', '-alpha_bits', '16', '-vendor', 'apl0', ...tag, '-c:a', 'pcm_s16le'];
 }
 
 function startExport(project, out, opt = {}, onProgress = () => {}, compose = null) {
@@ -258,41 +289,49 @@ function startExport(project, out, opt = {}, onProgress = () => {}, compose = nu
   };
 
   const work = async () => {
-    check(project, out);
-    const q = QUALITY[opt.quality] || QUALITY.normal;
-    const total = totalFrames(project);
+    check(project, out, opt);
+    const q = QUALITY[opt.quality] || QUALITY.normal, kind = FORMATS[opt.format] || FORMATS.mp4, alpha = !!kind.alpha && opt.alpha !== false;
+    const [from, to] = spanOf(project, opt), total = to - from;
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cmc-'));
-    const tmpOut = path.join(path.dirname(out), `.${path.basename(out, path.extname(out))}.cmc-part.mp4`);
+    const tmpOut = path.join(path.dirname(out), `.${path.basename(out, path.extname(out))}.cmc-part.${kind.ext}`);
     try {
       const af = path.join(dir, 'audio.f32');
       const as = fs.createWriteStream(af);
       const aTotal = total / project.fps * RATE * 8;
       let aDone = 0;
       onProgress({ phase: 'audio', ratio: 0 });
-      const warped = await warpAll(project, dir, (p) => { procs.add(p); p.done = new Promise((r) => p.on('close', () => { procs.delete(p); r(); })); });
-      for (const ch of planChunks(usable(project, 'audio'), total, 24)) {
+      if (!kind.mute) await D.listen(project, (m) => peaks(m.path)); // 声に合わせて曲を下げるものがあれば、声の出ているところを調べる
+      stopIfCanceled();
+      const warped = kind.mute ? null : await warpAll(project, dir, (p) => { procs.add(p); p.done = new Promise((r) => p.on('close', () => { procs.delete(p); r(); })); });
+      for (const ch of kind.mute ? [] : planChunks(usable(project, 'audio'), to, 24, null, from)) {
         stopIfCanceled();
         await pour(audioArgs(project, ch, dir, warped), as, (n) => { aDone += n; onProgress({ phase: 'audio', ratio: 0.1 * Math.min(1, aDone / aTotal) }); });
       }
       await new Promise((r, j) => { as.on('error', j); as.end(r); });
       stopIfCanceled();
 
-      const gpu = opt.encoder !== 'cpu' && await hasNvenc();
+      if (kind.sound) {
+        const enc = start(['-v', 'error', '-y', '-f', 'f32le', '-ar', String(RATE), '-ac', '2', '-i', af, ...(kind.ext === 'wav' ? ['-c:a', 'pcm_s16le'] : ['-c:a', 'libmp3lame', '-b:a', opt.quality === 'small' ? '128k' : opt.quality === 'high' ? '320k' : '192k']), tmpOut], ['ignore', 'ignore', 'pipe']);
+        await enc.done; stopIfCanceled();
+        fs.renameSync(tmpOut, out); onProgress({ phase: 'done', ratio: 1 });
+        return { path: out, encoder: kind.ext.toUpperCase() };
+      }
+      const gpu = kind.ext === 'mp4' && opt.encoder !== 'cpu' && await hasNvenc();
       const enc = start(['-v', 'error', '-y',
-        '-f', 'rawvideo', '-pix_fmt', 'yuv420p', '-s', `${project.width}x${project.height}`, '-r', String(project.fps), '-i', 'pipe:0',
-        '-f', 'f32le', '-ar', String(RATE), '-ac', '2', '-i', af, '-map', '0:v', '-map', '1:a',
+        '-f', 'rawvideo', '-pix_fmt', alpha ? 'rgba' : 'yuv420p', '-s', `${project.width}x${project.height}`, '-r', String(project.fps), '-i', 'pipe:0',
+        ...(kind.ext === 'mp4' ? ['-f', 'f32le', '-ar', String(RATE), '-ac', '2', '-i', af, '-map', '0:v', '-map', '1:a',
         // 流し込む映像は BT.709 だと宣言する（ないと ffmpeg が余計な色変換を入れて色がずれる）
         '-vf', 'setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv',
         ...(gpu ? ['-c:v', 'h264_nvenc', '-preset', 'p5', '-rc', 'vbr', '-cq', String(q.cq), '-b:v', '0']
           : ['-c:v', 'libx264', '-preset', 'medium', '-crf', String(q.crf)]),
         '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv',
-        '-c:a', 'aac', '-b:a', q.audio, '-movflags', '+faststart', tmpOut], ['pipe', 'ignore', 'pipe']);
+        '-c:a', 'aac', '-b:a', q.audio, '-movflags', '+faststart'] : other(kind, project, opt, q, af, alpha)), tmpOut], ['pipe', 'ignore', 'pipe']);
       enc.stdin.on('error', () => {}); // エンコーダーが落ちた理由は enc.done で受け取る
-      const frameSize = project.width * project.height * 1.5;
+      const frameSize = project.width * project.height * (alpha ? 4 : 1.5);
       const t0 = Date.now();
       let done = 0;
-      for (const ch of planChunks(usable(project, 'video'), total, 8, project)) {
-        stopIfCanceled();
+      for (const ch of planChunks(usable(project, 'video'), to, 8, project, from)) {
+        stopIfCanceled(); if (alpha) ch.complex = true;
         if (ch.complex && !compose) throw new Error('この内容の書き出しには合成用の画面が必要です');
         // 合成処理が yuv420p を直接作れるときは、そのままエンコーダーへ
         const count = (n) => {
@@ -300,8 +339,8 @@ function startExport(project, out, opt = {}, onProgress = () => {}, compose = nu
           const frame = done / frameSize;
           onProgress({ phase: 'video', ratio: 0.1 + 0.89 * (frame / total), frame: Math.floor(frame), total, speed: frame / project.fps / Math.max(0.001, (Date.now() - t0) / 1000) });
         };
-        const env = { project, chunk: ch, start, part, frameArgs, stopIfCanceled };
-        if (ch.complex && project.width % 4 === 0) { await compose({ ...env, stdin: enc.stdin, yuv: true, count }); if (enc.stdin.destroyed) break; continue; }
+        const env = { project, alpha, chunk: ch, start, part, frameArgs, stopIfCanceled };
+        if (ch.complex && (alpha || project.width % 4 === 0)) { await compose({ ...env, stdin: enc.stdin, yuv: !alpha, count }); if (enc.stdin.destroyed) break; continue; }
         const args = ch.complex ? ['-v', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${project.width}x${project.height}`, '-r', String(project.fps), '-i', 'pipe:0',
           '-vf', 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p', '-f', 'rawvideo', 'pipe:1'] : videoArgs(project, ch);
         const size = await pour(args, enc.stdin, count, ch.complex ? (stdin) => compose({ ...env, stdin }) : null);
@@ -313,7 +352,7 @@ function startExport(project, out, opt = {}, onProgress = () => {}, compose = nu
       stopIfCanceled();
       fs.renameSync(tmpOut, out);
       onProgress({ phase: 'done', ratio: 1 });
-      return { path: out, encoder: gpu ? 'NVENC' : 'x264' };
+      return { path: out, encoder: kind.ext === 'mp4' ? (gpu ? 'NVENC' : 'x264') : kind.ext.toUpperCase() };
     } finally {
       for (const p of procs) p.kill();
       await Promise.allSettled([...procs].map((p) => p.done));
@@ -327,4 +366,4 @@ function startExport(project, out, opt = {}, onProgress = () => {}, compose = nu
   };
 }
 
-module.exports = { needsCompositor, startExport, planChunks, totalFrames, usable, audioArgs, warpAll };
+module.exports = { FORMATS, needsCompositor, startExport, planChunks, totalFrames, usable, audioArgs, warpAll };

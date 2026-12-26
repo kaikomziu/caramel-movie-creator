@@ -11,10 +11,33 @@ export class Handles {
     this.cv.onpointerdown = (e) => { this.lastPt = this.at(e); if (this.cel?.on) return this.cel.down(e, this.lastPt); this.down(e); }; // cel: コマ描き（celedit.js）
     this.cv.onpointerleave = () => { if (this.cel?.on && !this.cel.stroke) { this.cel.mouse = null; this.draw(); } };
     this.cv.onpointermove = (e) => (this.cel?.on ? this.cel.move(e, this.at(e)) : this.move(e));
-    this.cv.onpointerup = () => { if (this.cel?.on) return this.cel.up(); if (this.ink?.pts) return this.endInk(true); if (this.hair?.pts) return this.endHair(true); const d = this.drag; this.drag = null; this.guide = null; if (d?.moved) app.commit(); else if (d?.z === 'cam') { const c = this.top(d.pt); if (c) app.select([c.id]); } this.draw(); };
+    this.cv.onpointerup = () => { if (this.cel?.on) return this.cel.up(); if (this.dip) return; if (this.aim?.a) return this.endAim(true); if (this.ink?.pts) return this.endInk(true); if (this.hair?.pts) return this.endHair(true); const d = this.drag; this.drag = null; this.guide = null; if (d?.moved) app.commit(); else if (d?.z === 'cam') { const c = this.top(d.pt); if (c) app.select([c.id]); } this.draw(); };
     this.cv.addEventListener('wheel', (e) => this.wheel(e), { passive: false });
     this.cv.onpointercancel = () => this.cancel();
     this.cv.ondblclick = () => { if (this.cel?.on) return; const c = this.sel(); if (c?.type === 'draw') return app.run('drawCels'); if (this.pen) return this.endPen(); if (c?.type === 'group') { const k = this.top(this.lastPt, c); if (k) app.select([k.id]); return; } if (c && ['text', 'voice'].includes(c.type)) document.querySelector('textarea[data-opt=text]')?.select(); };
+  }
+  // スポイト。done に色（#rrggbb）を渡す。やめたら null
+  startDrop(done) { this.dip = { done }; this.cv.style.cursor = 'crosshair'; this.draw(); }
+  endDrop(hex) { const d = this.dip; if (!d) return; this.dip = null; this.cv.style.cursor = ''; d.done(hex); this.draw(); }
+  colorAt([x, y]) { // プレビューの絵をまわり 3 × 3 px の平均で読む。本体から直接読むと描画が遅くなるので、写してから
+    const s = document.getElementById('screen'), k = s.width / this.app.project.width, n = this.eye ||= new OffscreenCanvas(3, 3).getContext('2d', { willReadFrequently: true }); if (x < 0 || y < 0 || x * k >= s.width || y * k >= s.height) return null;
+    n.clearRect(0, 0, 3, 3); n.drawImage(s, Math.min(s.width - 3, Math.max(0, Math.floor(x * k) - 1)), Math.min(s.height - 3, Math.max(0, Math.floor(y * k) - 1)), 3, 3, 0, 0, 3, 3); const d = n.getImageData(0, 0, 3, 3).data;
+    return `#${[0, 1, 2].map((i) => { let v = 0; for (let j = i; j < 36; j += 4) v += d[j]; return Math.round(v / 9).toString(16).padStart(2, '0'); }).join('')}`;
+  }
+  // 追いかけるものを囲む。done に [左, 上, 右, 下] を渡す。やめたら null
+  startAim(done) { this.aim = { done, a: null }; this.cv.style.cursor = 'crosshair'; this.draw(); }
+  endAim(ok) { const m = this.aim; if (!m) return; this.aim = null; this.cv.style.cursor = ''; const b = m.a && [Math.min(m.a[0], m.b[0]), Math.min(m.a[1], m.b[1]), Math.max(m.a[0], m.b[0]), Math.max(m.a[1], m.b[1])]; m.done(ok && b && (b[2] - b[0]) * this.scale() > 6 && (b[3] - b[1]) * this.scale() > 6 ? b : null); this.draw(); }
+  // 動かしているものを、画面の中央・端と、ほかのものの中央・端に合わせる。[x, y のずれ, 出す線]
+  stick(c, b, dx, dy, others) {
+    const { project: p } = this.app, k = this.scale(), hx = (Math.abs(Math.cos(b.rot)) * b.w + Math.abs(Math.sin(b.rot)) * b.h) / 2, hy = (Math.abs(Math.sin(b.rot)) * b.w + Math.abs(Math.cos(b.rot)) * b.h) / 2, out = [dx, dy], lines = [null, null];
+    for (const [i, at, half, all] of [[0, b.x + dx, hx, p.width], [1, b.y + dy, hy, p.height]]) {
+      let gap = 8 / k; const go = (line, off, near) => { const d = line - (at + off); if (Math.abs(d) < Math.min(gap, near / k)) { gap = Math.abs(d) - 1e-6; out[i] = [dx, dy][i] + d; lines[i] = line; } };
+      if (!c.parent) go(all / 2, 0, 8);
+      if (this.app.snap === false) continue;
+      if (!c.parent) { go(0, -half, 6); go(all, half, 6); }
+      for (const o of others) { const m = [o.x, o.y][i], h = [o.hx, o.hy][i]; go(m, 0, 5); for (const e of [m - h, m + h]) { go(e, -half, 5); go(e, half, 5); } }
+    }
+    return [...out, lines];
   }
   // 線・手描きの線を、ドラッグで引く
   startInk(id) { this.ink = { id, pts: null }; this.cv.style.cursor = 'crosshair'; }
@@ -53,7 +76,7 @@ export class Handles {
   scale() { return document.getElementById('screen').clientWidth / this.app.project.width; }
   // マウスの位置をプロジェクトの px に
   at(e) { const r = document.getElementById('screen').getBoundingClientRect(), k = this.scale(); return [(e.clientX - r.left) / k, (e.clientY - r.top) / k]; }
-  usable(c) { const { project: p, frame: f } = this.app; return !['audio', 'missing', 'camera'].includes(M.kindOf(p, c)) && !(c.type === 'voice' && c.sub === false) && c.start <= f && M.endOf(c) > f && !p.hidden.includes(c.layer); }
+  usable(c) { const { project: p, frame: f } = this.app; return !['audio', 'missing', 'camera', 'adjust'].includes(M.kindOf(p, c)) && !(c.type === 'voice' && c.sub === false) && c.start <= f && M.endOf(c) > f && !p.hidden.includes(c.layer); }
   sel() { const l = this.app.project.clips.filter((c) => this.app.selection.includes(c.id) && this.usable(c)); return l.length === 1 ? l[0] : null; }
   box(c) { return boxOf(this.app.project, c, this.app.frame - c.start); }
   local(b, [x, y]) { const dx = x - b.x, dy = y - b.y, c = Math.cos(-b.rot), s = Math.sin(-b.rot); return [dx * c - dy * s, dx * s + dy * c]; }
@@ -136,7 +159,7 @@ export class Handles {
   }
   // その場所のいちばん手前。グループの中身ならグループを返す
   top(pt, inside) {
-    const l = this.app.project.clips.filter((k) => k.type !== 'group' && this.usable(k) && this.zone(k, pt) === 'move' && (!inside || this.within(k, inside)));
+    const l = this.app.project.clips.filter((k) => k.type !== 'group' && this.usable(k) && !M.isLocked(this.app.project, k) && this.zone(k, pt) === 'move' && (!inside || this.within(k, inside)));
     const order = (c) => { const o = [c.layer]; for (let g = this.parent(c); g; g = this.parent(g)) o.unshift(g.layer); return o; };
     const c = l.map((k) => [order(k), k]).sort(([a], [b]) => { for (let i = 0; i < Math.max(a.length, b.length); i++) if (a[i] !== b[i]) return (b[i] ?? -1) - (a[i] ?? -1); return 0; })[0]?.[1];
     if (!c) return undefined;
@@ -148,6 +171,9 @@ export class Handles {
   down(e) {
     if (e.button) return;
     const { app } = this; let pt = this.at(e);
+    if (this.dip) { const c = this.colorAt(pt); if (c) this.endDrop(c); return; }
+    if (this.aim) { this.aim.a = this.aim.b = pt; this.cv.setPointerCapture(e.pointerId); return; }
+    if (app.tracking) return;
     if (this.ink) { const c = app.project.clips.find((k) => k.id === this.ink.id); this.ink.m = this.outer(c); this.ink.pts = [this.into(this.ink.m, pt)]; this.cv.setPointerCapture(e.pointerId); return; }
     if (this.hair) { this.hair.pts = [pt]; this.cv.setPointerCapture(e.pointerId); return; }
     if (this.pen) {
@@ -188,6 +214,8 @@ export class Handles {
   }
   move(e) {
     const { app, drag: d } = this; let pt = this.at(e);
+    if (this.dip) { this.dip.pt = pt; this.dip.hex = this.colorAt(pt); this.draw(); return; }
+    if (this.aim) { if (this.aim.a) { this.aim.b = pt; this.draw(); } return; }
     if (this.ink) {
       const { ink } = this; if (!ink.pts) return;
       const c = app.project.clips.find((k) => k.id === ink.id); let q = this.into(ink.m, pt); const a = ink.pts[0], l = ink.pts.at(-1);
@@ -221,8 +249,11 @@ export class Handles {
     } else if (typeof d.z === 'number') { const q = [...c.maskPath]; q[d.z] = this.maskMap(c).from(pt); c.maskPath = q; } else if (d.z === 'move') {
       let x = d.x + pt[0] - d.pt[0], y = d.y + pt[1] - d.pt[1];
       if (e.shiftKey) { if (Math.abs(x - d.x) > Math.abs(y - d.y)) y = d.y; else x = d.x; }
-      this.guide = [false, false];
-      if (!e.altKey) { const n = 8 / this.scale(); if (Math.abs(x) < n) { x = 0; this.guide[0] = true; } if (Math.abs(y) < n) { y = 0; this.guide[1] = true; } }
+      this.guide = null;
+      if (!e.altKey) {
+        d.near ||= app.project.clips.filter((k) => k !== c && k.parent === c.parent && this.usable(k)).map((k) => { const b = this.box(k), s = Math.abs(Math.sin(b.rot)), q = Math.abs(Math.cos(b.rot)); return { x: b.x, y: b.y, hx: (q * b.w + s * b.h) / 2, hy: (s * b.w + q * b.h) / 2 }; });
+        const [sx, sy, lines] = this.stick(c, d.b, x - d.x, y - d.y, d.near); if (lines[0] !== null) x = d.x + sx; if (lines[1] !== null) y = d.y + sy; this.guide = lines;
+      }
       d.isNew ??= A.curved(c) && !A.pathTimes(c).includes(d.t);
       set('x', x); set('y', y);
       if (d.isNew) A.smoothNew(c, d.t);
@@ -242,6 +273,12 @@ export class Handles {
     const { cv, g, app } = this, r = devicePixelRatio, w = cv.clientWidth, h = cv.clientHeight;
     if (cv.width !== Math.round(w * r) || cv.height !== Math.round(h * r)) { cv.width = Math.round(w * r); cv.height = Math.round(h * r); }
     g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, w, h);
+    if (this.dip || this.aim) {
+      const s = document.getElementById('screen'), k = this.scale(), at = ([x, y]) => [s.offsetLeft + x * k, s.offsetTop + y * k], { dip, aim } = this;
+      if (dip?.hex) { const [x, y] = at(dip.pt), a = x > w - 90 ? x - 78 : x + 16, b = y > h - 60 ? y - 50 : y + 16; g.fillStyle = '#1b1917'; g.fillRect(a - 2, b - 2, 66, 38); g.fillStyle = dip.hex; g.fillRect(a, b, 62, 20); g.fillStyle = '#ece6df'; g.font = '11px Consolas, monospace'; g.fillText(dip.hex, a + 6, b + 31); }
+      if (aim?.a) { const [a, b] = at(aim.a), [c, d] = at(aim.b); g.strokeStyle = '#8fd3ff'; g.lineWidth = 2; g.fillStyle = '#8fd3ff22'; g.fillRect(a, b, c - a, d - b); g.strokeRect(a, b, c - a, d - b); }
+      return;
+    }
     if (this.cel?.on) { const s = document.getElementById('screen'); if (this.cel.clip()) this.cel.over(g, [s.offsetLeft, s.offsetTop], this.scale()); return; }
     if (!app.playing && this.cam()) { // カメラを選んでいる印
       const s = document.getElementById('screen'), W = s.clientWidth, H = s.clientHeight, x = s.offsetLeft, y = s.offsetTop, n = Math.min(W, H) * 0.08;
@@ -253,8 +290,8 @@ export class Handles {
     if (!c) return;
     const s = document.getElementById('screen'), k = this.scale(), b = this.box(c), m = this.outer(c);
     const S = ([x, y]) => { const q = m.transformPoint({ x, y }); return [ox + q.x * k, oy + q.y * k]; };
-    const ox = s.offsetLeft, oy = s.offsetTop, W = app.project.width * k, H = app.project.height * k;
-    if (this.guide) { g.fillStyle = '#ff5a45'; if (this.guide[0]) g.fillRect(ox + W / 2, oy, 1, H); if (this.guide[1]) g.fillRect(ox, oy + H / 2, W, 1); }
+    const ox = s.offsetLeft, oy = s.offsetTop;
+    if (this.guide) { const { width: pw, height: ph } = app.project, [gx, gy] = this.guide; g.strokeStyle = '#ff5a45'; g.lineWidth = 1; for (const [on, a, b] of [[gx, [gx, 0], [gx, ph]], [gy, [0, gy], [pw, gy]]]) if (on !== null) { g.beginPath(); g.moveTo(...S(a)); g.lineTo(...S(b)); g.stroke(); } }
     // X・Y のキーフレームがあれば、動く道すじを出す
     if (c.keys?.x || c.keys?.y) {
       const P = (t) => S([app.project.width / 2 + A.valueAt(c, 'x', t) + (c.px || 0), app.project.height / 2 + A.valueAt(c, 'y', t) + (c.py || 0)]);

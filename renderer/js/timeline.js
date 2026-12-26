@@ -1,10 +1,11 @@
 // タイムライン（1 枚の canvas に描く）
 import { endOf, mediaOf, kindOf, nameOf, totalFrames, isFree, trimTo, timecode, withMembers } from './model.js';
 import { beatOf, beatsIn, nearBeat } from './beat.js';
-import { keyTimes, moveKeys, inLen, outLen, srcTime } from './anim.js';
+import { keyTimes, moveKeys, inLen, outLen, srcTime, lvOf } from './anim.js';
+import { layerName } from './model.js';
 
 const HEAD = 74, RULER = 30, ROW = 28, EDGE = 7;
-const COLORS = { video: ['#8c5222', '#d68534'], audio: ['#3f663d', '#6ea66a'], image: ['#3f5e7e', '#6b93bd'], text: ['#7a3f56', '#c86f8f'], shape: ['#574573', '#9a7bc4'], group: ['#6a6136', '#c2b25c'], voice: ['#2f6663', '#5bb0a9'], particle: ['#6b5a2c', '#d9b54a'], wave: ['#34586b', '#62a9c9'], deco: ['#4f6239', '#a3c76f'], flip: ['#2f5a78', '#6fb4e0'], draw: ['#7a4a3a', '#e8956f'], camera: ['#7a3f4c', '#d97f92'], missing: ['#5e2824', '#d2453c'] };
+const COLORS = { video: ['#8c5222', '#d68534'], audio: ['#3f663d', '#6ea66a'], image: ['#3f5e7e', '#6b93bd'], text: ['#7a3f56', '#c86f8f'], shape: ['#574573', '#9a7bc4'], group: ['#6a6136', '#c2b25c'], voice: ['#2f6663', '#5bb0a9'], particle: ['#6b5a2c', '#d9b54a'], wave: ['#34586b', '#62a9c9'], deco: ['#4f6239', '#a3c76f'], flip: ['#2f5a78', '#6fb4e0'], draw: ['#7a4a3a', '#e8956f'], adjust: ['#4d4a63', '#a9a3dc'], camera: ['#7a3f4c', '#d97f92'], missing: ['#5e2824', '#d2453c'] };
 
 export class Timeline {
   // app: { project, selection, frame, peaks, select, seek, begin, commit, rollback, dropMedia, menu, toggleLayer }
@@ -23,6 +24,7 @@ export class Timeline {
     this.cv.addEventListener('pointermove', (e) => this.move(e));
     this.cv.addEventListener('pointerup', () => this.up());
     this.cv.addEventListener('pointercancel', () => this.cancel());
+    this.cv.addEventListener('dblclick', (e) => { const h = this.hit(e); if (h.mark) app.extras.editMark(h.mark); });
     this.cv.addEventListener('contextmenu', (e) => {
       const h = this.hit(e);
       this.at = h;
@@ -51,9 +53,11 @@ export class Timeline {
     const frame = Math.round((x - HEAD + this.box.scrollLeft) / this.ppf);
     const layer = Math.floor((y - RULER + this.box.scrollTop) / ROW);
     const h = { x, y, frame, layer, zone: y < RULER ? 'ruler' : x < HEAD ? 'head' : 'body' };
+    if (h.zone === 'ruler' && x >= HEAD && y >= 13) h.mark = (this.app.project.marks || []).findLast((m) => { const d = x - (HEAD + m.f * this.ppf - this.box.scrollLeft); return d > -4 && d < 9; });
     if (h.zone !== 'body') return h;
     const fx = (x - HEAD + this.box.scrollLeft) / this.ppf;
     h.clip = this.app.project.clips.find((c) => c.layer === layer && c.start <= fx && endOf(c) > fx);
+    if (h.clip && this.app.project.locked?.includes(layer)) { h.locked = h.clip; delete h.clip; return h; }
     if (h.clip) {
       // 選んでいるクリップのキーフレーム（下のほう）を先に見る
       if (this.app.selection.includes(h.clip.id) && (y - RULER + this.box.scrollTop) % ROW > ROW - 13) {
@@ -72,7 +76,7 @@ export class Timeline {
   // 切れ目・再生位置・先頭・拍に吸い付く
   snap(f, ignore, dur = 0) {
     if (this.app.snap === false) return f;
-    const pts = [0, this.app.frame];
+    const pts = [0, this.app.frame, ...(this.app.project.marks || []).map((m) => m.f), ...(this.app.project.range || [])];
     for (const c of this.app.project.clips) if (!ignore.includes(c.id)) pts.push(c.start, endOf(c));
     if (this.app.project.beat?.snap) for (const q of dur ? [f, f + dur] : [f]) pts.push(nearBeat(this.app.project, Math.max(0, q), this.beatStep()));
     let best = f, gap = 8 / this.ppf;
@@ -91,6 +95,8 @@ export class Timeline {
     }
     if (h.zone === 'head') { if (h.layer >= 0 && h.layer < app.project.layers) app.toggleLayer(h.layer); return; }
     this.cv.setPointerCapture(e.pointerId);
+    if (h.mark) { app.seek(h.mark.f); this.drag = { type: 'mark', mark: h.mark, f: h.mark.f, x: e.clientX, layer: h.layer }; return; }
+    if (h.locked) app.say(`${layerName(app.project, h.layer)} はロック中です。レイヤー名の右クリックで外せます`);
     if (h.zone === 'ruler' || !h.clip) {
       if (h.zone === 'body' && !e.ctrlKey) app.select([]);
       this.drag = { type: 'seek' };
@@ -117,13 +123,17 @@ export class Timeline {
 
   move(e) {
     const { app, drag: d } = this, h = this.hit(e);
-    if (!d) { this.cv.style.cursor = h.key !== undefined ? 'pointer' : h.side ? 'ew-resize' : h.zone === 'head' ? 'pointer' : 'default'; return; }
+    if (!d) { this.cv.style.cursor = h.key !== undefined ? 'pointer' : h.side ? 'ew-resize' : h.mark || h.zone === 'head' ? 'pointer' : 'default'; return; }
     if (d.type === 'seek') { this.edgeScroll(h.x); app.seek(Math.max(0, h.frame)); return; }
     if (d.type === 'box') { if (d.moved || Math.hypot(e.clientX - d.sx, e.clientY - d.sy) > 4) { d.moved = true; this.edgeScroll(h.x); this.pick(d, h); } return; }
     if (!d.moved && Math.abs(e.clientX - d.x) < 4 && h.layer === d.layer) return; // クリックで動かさない
     if (!d.moved) { d.moved = true; app.begin(); }
     const p = app.project, ids = (d.orig || []).map((c) => c.id);
     const find = (id) => p.clips.find((c) => c.id === id);
+    if (d.type === 'mark') { // 目印を動かす。別の目印と同じところには置かない
+      const f = Math.max(0, h.frame), l = p.marks.filter((m) => m.f !== d.f); if (l.some((m) => m.f === f)) return;
+      p.marks = [...l, { ...d.mark, f }].sort((a, b) => a.f - b.f); d.f = f; app.seek(f); app.touch(); return;
+    }
     if (d.type === 'key') {
       const all = [...d.group].flatMap(([id, [, ts, dur]]) => [...ts].map((t) => ({ f: find(id).start + t, t, dur }))), at0 = find(d.id).start + d.t; let df = h.frame - d.frame;
       if (p.beat?.snap && !e.altKey) { const n = nearBeat(p, Math.max(0, at0 + df), this.beatStep()); if (Math.abs(n - at0 - df) * this.ppf < 8) df = n - at0; }
@@ -146,7 +156,7 @@ export class Timeline {
       let df = (e.altKey ? raw : this.snap(raw, ids, d.main.dur)) - d.main.start;
       df = Math.max(df, -Math.min(...d.orig.map((c) => c.start)));
       const dl = h.layer - d.layer;
-      const ok = (df2, dl2) => d.orig.every((c) => isFree(p, c.layer + dl2, c.start + df2, c.dur, ids));
+      const ok = (df2, dl2) => d.orig.every((c) => (!dl2 || !p.locked?.includes(c.layer + dl2)) && isFree(p, c.layer + dl2, c.start + df2, c.dur, ids));
       // 重なる場所には置けない。横だけ・縦だけなら動かせるときはそうする
       const to = [[df, dl], [d.df ?? 0, dl], [df, d.dl ?? 0]].find(([a, b]) => ok(a, b));
       if (to) { [d.df, d.dl] = to; for (const c of d.orig) Object.assign(find(c.id), { start: c.start + to[0], layer: c.layer + to[1] }); }
@@ -169,7 +179,7 @@ export class Timeline {
     const { app } = this, x = h.x + this.box.scrollLeft, y = h.y + this.box.scrollTop, [a, b] = [Math.min(d.x, x), Math.max(d.x, x)].map((v) => (v - HEAD) / this.ppf), [l0, l1] = [Math.min(d.y, y), Math.max(d.y, y)].map((v) => (v - RULER) / ROW);
     d.rect = [Math.min(d.x, x), Math.min(d.y, y), Math.abs(x - d.x), Math.abs(y - d.y)];
     const got = [];
-    for (const c of app.project.clips) if ((!d.from || d.from.includes(c.id)) && c.layer + 1 > l0 && c.layer < l1) for (const t of keyTimes(c)) if (c.start + t >= a && c.start + t <= b) got.push({ id: c.id, t });
+    for (const c of app.project.clips) if (!app.project.locked?.includes(c.layer) && (!d.from || d.from.includes(c.id)) && c.layer + 1 > l0 && c.layer < l1) for (const t of keyTimes(c)) if (c.start + t >= a && c.start + t <= b) got.push({ id: c.id, t });
     if (!d.from) app.selection = [...new Set(got.map((k) => k.id))];
     app.selKeys = [...d.keep, ...got.filter((k) => !d.keep.some((q) => q.id === k.id && q.t === k.t))];
     app.touch();
@@ -240,12 +250,15 @@ export class Timeline {
     g.save(); g.beginPath(); g.rect(HEAD, RULER, w, h); g.clip();
     for (let l = l0; l < l1; l++) {
       const y = RULER + l * ROW - sy;
+      if (p.locked?.includes(l)) { g.fillStyle = '#211f1d'; g.fillRect(HEAD, y, w, ROW); }
       if (selLayers.has(l)) { g.fillStyle = '#3a312a'; g.fillRect(HEAD, y, w, ROW); }
       g.fillStyle = '#4a453f'; g.fillRect(HEAD, y + ROW - 1, w, 1);
     }
     const beats = p.beat?.show ? beatsIn(p, Math.max(0, Math.floor(sx / ppf)), Math.ceil((sx + w) / ppf), this.beatStep()) : [], head = (n) => Number.isInteger(n) && n % p.beat.per === 0;
     const top = Math.max(0, RULER), low = Math.min(h, RULER + p.layers * ROW - sy); for (const { f, n } of beats) { g.fillStyle = head(n) ? '#b5835a99' : Number.isInteger(n) ? '#7d6a5866' : '#6b5f5333'; g.fillRect(Math.round(X(f)), top, 1, low - top); }
     for (const c of p.clips) this.clip(c, X(c.start), RULER + c.layer * ROW - sy, w, h);
+    if (p.range) { g.fillStyle = '#0006'; const a = X(p.range[0]), b = X(p.range[1]); if (a > HEAD) g.fillRect(HEAD, RULER, a - HEAD, h); g.fillRect(Math.max(HEAD, b), RULER, w, h); } // 範囲の外は暗く
+    for (const m of p.marks || []) { g.fillStyle = `${m.color}88`; g.fillRect(Math.round(X(m.f)), RULER, 1, h); }
     if (this.ghost) { g.fillStyle = '#ffd9a8'; g.fillRect(X(this.ghost.frame) - 1, RULER + this.ghost.layer * ROW - sy, 3, ROW); }
     const box2 = this.drag?.type === 'box' && this.drag.rect;
     if (box2) { g.fillStyle = '#8fd3ff22'; g.strokeStyle = '#8fd3ff'; g.lineWidth = 1; g.fillRect(box2[0] - sx, box2[1] - sy, box2[2], box2[3]); g.strokeRect(box2[0] - sx + 0.5, box2[1] - sy + 0.5, box2[2], box2[3]); }
@@ -263,7 +276,13 @@ export class Timeline {
       g.fillStyle = '#d8cfc4'; g.fillText(timecode(i * step * p.fps, p.fps), x + 3, 9); g.fillRect(x, 16, 1, 14);
       g.fillStyle = '#6d655b'; for (let k = 1; k < 10; k++) g.fillRect(x + (k * step * p.fps * ppf) / 10, 23, 1, 7);
     }
+    if (p.range) { g.fillStyle = '#ffb76540'; g.fillRect(X(p.range[0]), 0, (p.range[1] - p.range[0]) * ppf, RULER); g.fillStyle = '#ffb765'; for (const f of p.range) g.fillRect(Math.round(X(f)) - 1, 0, 2, RULER); }
     for (const { f, n } of beats) { g.fillStyle = head(n) ? '#ffb765' : '#a5703c'; g.fillRect(Math.round(X(f)), head(n) ? 18 : 24, head(n) ? 2 : 1, head(n) ? 12 : 6); }
+    for (const m of p.marks || []) { // 目印の旗
+      const x = Math.round(X(m.f)); if (x < HEAD - 80 || x > w) continue;
+      g.fillStyle = m.color; g.beginPath(); g.moveTo(x, 14); g.lineTo(x + 9, 18); g.lineTo(x + 1, 22); g.lineTo(x + 1, RULER); g.lineTo(x, RULER); g.fill();
+      if (m.name) { g.font = '11px "Yu Gothic UI"'; const t = m.name.length > 16 ? `${m.name.slice(0, 15)}…` : m.name; g.fillStyle = '#1b1917dd'; g.fillRect(x + 10, 15, g.measureText(t).width + 4, 14); g.fillStyle = m.color; g.fillText(t, x + 12, 22.5); }
+    }
     g.restore();
 
     // レイヤー名
@@ -272,7 +291,8 @@ export class Timeline {
     for (let l = l0; l < l1; l++) {
       const y = RULER + l * ROW - sy, off = p.hidden.includes(l);
       g.fillStyle = off ? '#262320' : selLayers.has(l) ? '#5a4635' : '#3b3733'; g.fillRect(0, y, HEAD - 1, ROW - 1);
-      g.fillStyle = off ? '#7a7168' : '#ece6df'; g.fillText(`Layer${l + 1}`, 6, y + ROW / 2);
+      g.fillStyle = off ? '#7a7168' : '#ece6df'; const lock = p.locked?.includes(l); g.save(); g.beginPath(); g.rect(0, y, HEAD - (lock ? 37 : 23), ROW); g.clip(); g.fillText(layerName(p, l), 6, y + ROW / 2); g.restore();
+      if (lock) { const kx = HEAD - 34, ky = y + ROW / 2; g.fillStyle = g.strokeStyle = '#ffb765'; g.lineWidth = 1.4; g.fillRect(kx, ky - 1, 9, 6); g.beginPath(); g.arc(kx + 4.5, ky - 1.5, 2.8, Math.PI, 0); g.stroke(); }
       const ex = HEAD - 13, ey = y + ROW / 2 - 0.5; g.strokeStyle = off ? '#7a7168' : '#b9aea2'; g.lineWidth = 1.2; // 目の印。押すと隠れる
       g.beginPath(); g.ellipse(ex, ey, 6, 3.6, 0, 0, 7); g.stroke(); if (off) { g.beginPath(); g.moveTo(ex - 6, ey + 5); g.lineTo(ex + 6, ey - 5); g.stroke(); } else { g.fillStyle = '#b9aea2'; g.beginPath(); g.arc(ex, ey, 1.7, 0, 7); g.fill(); }
     }
@@ -296,7 +316,7 @@ export class Timeline {
       for (let i = from; i < to; i++) {
         const a = Math.floor(srcTime(app.project, c, (i - x) / ppf) * 50), b = Math.max(a + 1, Math.floor(srcTime(app.project, c, (i + 1 - x) / ppf) * 50));
         let v = 0; for (let k = a; k < b; k++) v = Math.max(v, pk[k] || 0);
-        const hh = (Math.min(1, (v / 255) * (c.volume / 100))) * (ROW - 3);
+        const hh = (Math.min(1, (v / 255) * (c.volume / 100) * lvOf(c))) * (ROW - 3);
         if (hh > 0.3) g.rect(i, y + ROW - 1 - hh, 1, hh);
       }
       g.fill();
@@ -307,8 +327,9 @@ export class Timeline {
     if (c.parent) { g.fillStyle = '#c2b25c'; g.fillRect(x, y, w, 2); } // グループの中身
     if (w > 24) {
       g.fillStyle = '#fff'; g.font = '12px "Yu Gothic UI"'; g.shadowColor = '#000'; g.shadowBlur = 3;
-      g.fillText(`${m?.missing ? '見つかりません: ' : m?.preparing ? '準備中: ' : ''}${nameOf(app.project, c)}${c.speed && c.speed !== 1 ? ` ×${c.speed}` : ''}${c.curve ? ' ～速度カーブ' : ''}`, Math.max(x, HEAD) + 6, y + (c.keys ? 9 : ROW / 2 - 1));
+      g.fillText(`${m?.missing ? '見つかりません: ' : m?.preparing ? '準備中: ' : ''}${nameOf(app.project, c)}${c.speed && c.speed !== 1 ? ` ×${c.speed}` : ''}${c.curve ? ' ～速度カーブ' : ''}${c.frz ? ' ❚❚停止' : ''}${c.rev ? ' ◀逆再生' : ''}`, Math.max(x, HEAD) + (c.matte ? 20 : 6), y + (c.keys ? 9 : ROW / 2 - 1));
       g.shadowBlur = 0;
+      if (c.matte) { const a = Math.max(x, HEAD) + 7, b = y + (c.keys ? 5 : ROW / 2 - 5); g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(a + 7, b); g.lineTo(a + 3, b); g.lineTo(a + 3, b + 8); g.moveTo(a, b + 5); g.lineTo(a + 3, b + 8.5); g.lineTo(a + 6, b + 5); g.stroke(); } // 下の形で切り抜く印
     }
     const chosen = new Set(app.selKeys.filter((k) => k.id === c.id).map((k) => k.t));
     if (c.rep) { // くり返すところ

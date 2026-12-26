@@ -4,7 +4,8 @@ const path = require('node:path');
 const { Readable } = require('node:stream');
 const media = require('./src/media');
 const { spectrum } = require('./src/spectrum');
-const { startExport, needsCompositor } = require('./src/exporter');
+const made = require('./src/made');
+const { startExport, needsCompositor, FORMATS } = require('./src/exporter');
 const voice = require('./src/voice');
 const fonts = require('./src/fonts');
 const openwith = require('./src/openwith');
@@ -79,14 +80,16 @@ function buildMenu() {
   const sep = { type: 'separator' };
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { label: 'ファイル', submenu: [it('新規プロジェクト', 'new', 'Ctrl+N'), it('プロジェクトを開く...', 'open', 'Ctrl+O'), { label: '最近使ったプロジェクト', enabled: !!settings.recent?.length, submenu: (settings.recent || []).map((f) => ({ label: f.replace(/&/g, '&&'), click: () => send('files', [f]) })) }, it('上書き保存', 'save', 'Ctrl+S'), it('名前を付けて保存...', 'saveAs', 'Ctrl+Shift+S'), it('自動保存から戻す...', 'restore'), sep,
-      it('素材を読み込む...', 'import', 'Ctrl+I'), it('動画を書き出す...', 'export', 'Ctrl+E'), sep, { label: '終了', click: () => win.close() }] },
+      it('素材を読み込む...', 'import', 'Ctrl+I'), it('動画を書き出す...', 'export', 'Ctrl+E'), it('今のコマを画像に保存...', 'shot', 'Ctrl+Shift+E'), it('今のコマを画像に保存（背景は透明）...', 'shotClear'), sep, { label: '終了', click: () => win.close() }] },
     { label: '編集', submenu: [it('元に戻す', 'undo', 'Ctrl+Z'), it('やり直す', 'redo', 'Ctrl+Y'), sep, it('コピー', 'copy', 'Ctrl+C'), it('貼り付け', 'paste', 'Ctrl+V'), it('すべて選択', 'selectAll', 'Ctrl+A'), it('機能を検索...', 'palette', 'Ctrl+K'), sep,
       it('再生位置で分割', 'split', 'S'), it('左を切る', 'cutL', 'Q'), it('右を切る', 'cutR', 'W'), it('左を切って詰める', 'cutLR', 'Shift+Q'), it('右を切って詰める', 'cutRR', 'Shift+W'), sep,
+      it('その場で止める（一時停止）...', 'freeze', 'F'), it('逆再生にする / 戻す', 'reverse'), it('素材を差し替える...', 'replace'), it('下のオブジェクトでクリッピング', 'clipDown', 'U'), it('動くものを追いかけさせる...', 'track'), sep,
       it('削除', 'del', 'Delete'), it('削除して詰める', 'delR', 'Shift+Delete'), it('すき間を詰める', 'gaps', 'G'), it('無音を切って詰める...', 'silence', 'M'), it('拍で切り分ける...', 'cutBeat', 'Shift+B'), it('文字をばらす...', 'burst'), it('髪揺れの線を引く', 'swayLine'), sep, it('見た目をコピー', 'copyLook', 'Ctrl+Shift+C'), it('見た目を貼り付け', 'pasteLook', 'Ctrl+Shift+V'), it('動きを貼り付け', 'pasteMotion'), sep, it('グループにまとめる', 'group', 'Ctrl+G'), it('グループを解く', 'ungroup', 'Ctrl+Shift+G')] },
-    { label: '追加', submenu: [it('テキスト', 'addText', 'T'), it('カメラ', 'addCamera', 'C'), it('粒（紙吹雪・雪など）...', 'addParticle'), it('音の波形', 'addWave'), it('背景・飾り...', 'addDeco'), it('絵の切り替え...', 'addFlip'), it('コマ描き', 'drawCels', 'D'), it('セリフ', 'voice', 'V'), it('台本からセリフ...', 'script'), it('自動字幕...', 'caption'), sep, it('フォント...', 'fonts'), sep, it('キーフレーム', 'key', 'K')] },
-    { label: '表示', submenu: [it('タイムラインを拡大', 'zoomIn', 'Ctrl+Plus'), it('タイムラインを縮小', 'zoomOut', 'Ctrl+-'), it('全体を表示', 'zoomFit', 'Ctrl+0'), it('吸い付き', 'snap', 'N'), sep, it('左のパネル', 'foldL'), it('設定のパネル', 'foldR'), it('パネルの広さを元に戻す', 'resetPanels'), sep, { label: '全画面', role: 'togglefullscreen' }] },
+    { label: '追加', submenu: [it('テキスト', 'addText', 'T'), it('カメラ', 'addCamera', 'C'), it('調整レイヤー', 'addAdjust', 'A'), it('粒（紙吹雪・雪など）...', 'addParticle'), it('音の波形', 'addWave'), it('背景・飾り...', 'addDeco'), it('絵の切り替え...', 'addFlip'), it('コマ描き', 'drawCels', 'D'), it('セリフ', 'voice', 'V'), it('台本からセリフ...', 'script'), it('マイクで録音...', 'mic', 'R'), it('自動字幕...', 'caption'), sep, it('フォント...', 'fonts'), sep, it('キーフレーム', 'key', 'K')] },
+    { label: '表示', submenu: [it('タイムラインを拡大', 'zoomIn', 'Ctrl+Plus'), it('タイムラインを縮小', 'zoomOut', 'Ctrl+-'), it('全体を表示', 'zoomFit', 'Ctrl+0'), it('吸い付き', 'snap', 'N'), sep, it('範囲の始まりをここに', 'rangeIn', 'I'), it('範囲の終わりをここに', 'rangeOut', 'O'), it('範囲を消す', 'rangeOff', 'Shift+I'), it('くり返し再生', 'loop', 'L'), sep, it('目印を付ける / 直す...', 'mark', 'P'), it('前の目印へ', 'prevMark', 'Shift+↑'), it('次の目印へ', 'nextMark', 'Shift+↓'), sep, it('左のパネル', 'foldL'), it('設定のパネル', 'foldR'), it('パネルの広さを元に戻す', 'resetPanels'), sep, { label: '全画面', role: 'togglefullscreen' }] },
     { label: '連携', submenu: [it('AviUtl2 へ書き出す...', 'toAviutl'), it('AviUtl2 から読み込む...', 'fromAviutl'), sep, it('DaVinci Resolve などへ書き出す（FCPXML）...', 'toFcpxml'), it('DaVinci Resolve などから読み込む（FCPXML）...', 'fromFcpxml'), sep, it('字幕を書き出す（SRT）...', 'toSrt'), it('字幕を読み込む（SRT）...', 'fromSrt'), sep,
       it('外部ソフトで編集...', 'apps'), it('フォルダーの見張り...', 'watch'), it('OBS と連携...', 'obs'), it('読み上げソフトを足す...', 'engines'), sep, it('AI から操作（MCP）...', 'ai')] },
+    { label: '音', submenu: [it('音量をそろえる', 'loud'), it('声のときに曲を下げる', 'duck'), it('ノイズを減らす...', 'noise')] },
     { label: '設定', submenu: [it('プロジェクトの設定...', 'settings'), it('拍（BPM）...', 'beat', 'B')] },
     { label: 'その他', submenu: [it('操作方法', 'help', 'F1'), { label: '「プログラムから開く」に出す', type: 'checkbox', enabled: canRegister, checked: canRegister && settings.openWith !== 'off',
       click: (i) => openWith(i.checked).catch((e) => { i.checked = !i.checked; dialog.showErrorBox('登録を変えられません', e.message); }) }, it('CaramelMovieCreator について', 'about'), { label: '開発者ツール', role: 'toggleDevTools' }] },
@@ -311,8 +314,19 @@ function startInWindow(project, out, opt, onProgress) {
   return { promise, cancel: () => { if (!w.isDestroyed()) w.webContents.send('job:cancel'); } };
 }
 
-handle('export:pick', async (name) => {
-  const r = await dialog.showSaveDialog(win, { title: '書き出し先', defaultPath: path.join(settings.exportDir || app.getPath('videos'), `${name}.mp4`), filters: [{ name: 'MP4 動画', extensions: ['mp4'] }] });
+// 逆再生・ノイズ除去した素材を作る。steps を順に掛けて、できたファイルの場所を返す
+const madeDir = () => path.join(app.getPath('userData'), 'made');
+handle('media:made', async (file, steps) => { for (const how of steps) file = await made.make(file, how, madeDir(), (r) => send('made:progress', r)); return file; });
+handle('media:loud', (file, a, b) => made.loudness(file, a, b));
+handle('mic:save', (bytes) => made.saveMic(bytes, process.env.CMC_USER_DATA ? path.join(app.getPath('userData'), 'mic') : path.join(app.getPath('music'), 'CaramelMovieCreator')));
+handle('image:save', async (name, bytes) => {
+  const r = await dialog.showSaveDialog(win, { title: '画像の保存先', defaultPath: path.join(settings.exportDir || app.getPath('pictures'), `${name}.png`), filters: [{ name: 'PNG 画像', extensions: ['png'] }] });
+  if (r.canceled) return null;
+  await fs.promises.writeFile(r.filePath, Buffer.from(bytes)); return r.filePath;
+});
+handle('export:pick', async (name, format) => {
+  const k = FORMATS[format] || FORMATS.mp4;
+  const r = await dialog.showSaveDialog(win, { title: '書き出し先', defaultPath: path.join(settings.exportDir || app.getPath('videos'), `${name}.${k.ext}`), filters: [{ name: k.name, extensions: [k.ext] }] });
   if (r.canceled) return null;
   saveSettings({ exportDir: path.dirname(r.filePath) });
   return r.filePath;
@@ -320,7 +334,7 @@ handle('export:pick', async (name) => {
 handle('export:start', async (project, out, opt) => {
   if (job) throw new Error('すでに書き出し中です');
   let last = 0;
-  job = (needsCompositor(project) ? startInWindow : startExport)(project, out, opt, (p) => {
+  job = (needsCompositor(project, opt) ? startInWindow : startExport)(project, out, opt, (p) => {
     const now = Date.now();
     if (now - last < 100 && p.phase !== 'done') return;
     last = now;
@@ -341,6 +355,7 @@ else {
   app.whenReady().then(() => {
     try { settings = JSON.parse(fs.readFileSync(settingsFile(), 'utf8')); } catch { settings = {}; }
     fonts.init(path.join(app.getPath('userData'), 'fonts'));
+    made.prune(madeDir());
     autosave.init(path.join(app.getPath('userData'), 'autosave'));
     caption.init(path.join(app.getPath('userData'), 'whisper'));
     media.pruneLight(lightDir(), 8 * 2 ** 30);

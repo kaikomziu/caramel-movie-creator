@@ -7,13 +7,15 @@ import { scaleClip } from './clipanim.js';
 
 const TEXT = ['font', 'bold', 'italic', 'color', 'bg', 'align', 'size', 'spacing', 'line', 'wrap'], ANIM = ['ain', 'aout', 'aloop'], SHAPE = ['fill', 'w', 'h'], TRIM = ['trimA', 'trimB', 'trimO', 'headA', 'headB', 'dash'], GRAIN = ['ptKind', 'ptN', 'ptSize', 'ptSpeed', 'ptWind', 'ptColor'], WAVE = ['wvKind', 'wvN', 'wvAmp', 'fill2'], DECO = ['dcKind', 'dcText', 'dcN', 'dcSize', 'dcSpeed', 'dcA', 'dcShape', 'dcBeat', 'dcStep'], FLIP = ['flBy', 'flBeat', 'flN', 'flSec', 'flOrder'], LINE = ['stroke', 'strokeW'], KEY = ['chroma', 'keyTol', 'keySoft'];
 const CROP = ['cropL', 'cropR', 'cropT', 'cropB', 'radius'];
-const ANY = ['opacity', 'blend', 'mask', 'maskInv', 'maskPath', 'maskX', 'maskY', 'maskW', 'maskH', 'maskR', 'maskF', 'matte', 'mblur', 'mb', 'cam', 'bright', 'contrast', 'sat', 'hue', 'blur', 'glow', 'shadow', 'shadowColor', 'shadowD', 'shadowB', 'mosaic', ...PRESETS.fx.ids];
+const ANY = ['opacity', 'blend', 'mask', 'maskInv', 'maskPath', 'maskX', 'maskY', 'maskW', 'maskH', 'maskR', 'maskF', 'matte', 'matteInv', 'matteL', 'matteHide', 'mblur', 'mb', 'cam', 'bright', 'contrast', 'sat', 'hue', 'blur', 'glow', 'shadow', 'shadowColor', 'shadowD', 'shadowB', 'mosaic', ...PRESETS.fx.ids];
 export const PARTS = { look: ['見た目', [...TEXT, ...SHAPE, ...LINE, ...KEY, ...CROP, ...ANY, 'headA', 'headB', 'dash', ...GRAIN, ...WAVE, ...DECO, ...FLIP]], place: ['位置と大きさ', ['x', 'y', 'scale', 'rotation', 'flipH', 'flipV', ...PRESETS.solid.ids]], motion: ['動き・切り替え', ['wx', 'wy', 'wr', 'ws', 'wo', 'whz', 'ain', 'aout', 'aloop', 'cin', 'cout', 'cloop', 'sway', 'swA', 'swW', 'trimA', 'trimB', 'trimO', ...PRESETS.echo.ids, ...PRESETS.repeat.ids, 'rpMid', 'rpUp', ...PRESETS.sound.ids, 'auBand']] };
 const CAMERA = ['x', 'y', 'scale', 'rotation', 'shake', 'shakeHz', 'mblur', 'mb'];
 
+const ADJUST = ['opacity', 'mask', 'maskInv', 'maskPath', 'maskX', 'maskY', 'maskW', 'maskH', 'maskR', 'maskF', 'bright', 'contrast', 'sat', 'hue', 'blur', 'glow', 'mosaic', ...PRESETS.fx.ids];
 // その項目が、その種類のクリップで使えるか
 export function fits(id, kind) {
   if (kind === 'camera') return CAMERA.includes(id);
+  if (kind === 'adjust') return ADJUST.includes(id);
   if (id === 'shake' || id === 'shakeHz') return false;
   const text = kind === 'text' || kind === 'voice', media = kind === 'video' || kind === 'image' || kind === 'flip';
   if (DECO.includes(id) || (kind === 'deco' && ['font', 'fill2'].includes(id))) return kind === 'deco';

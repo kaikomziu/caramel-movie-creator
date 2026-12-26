@@ -1,7 +1,7 @@
 // タイムラインの受け渡し（FCPXML）の読み書き。DaVinci Resolve などが読める（画面には触らない）
 import { mediaOf, kindOf, endOf, totalFrames } from './model.js';
 import { valueAt, srcTime, EASES } from './anim.js';
-import { pointsOf, straight, lost, noteLost } from './items.js';
+import { pointsOf, straight, lost, noteLost, noteSound } from './items.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, '');
 const urlOf = (f) => `file:///${f.replace(/\\/g, '/').split('/').map((s, i) => (i === 0 && /^[a-z]:$/i.test(s) ? s : encodeURIComponent(s))).join('/')}`;
@@ -24,9 +24,9 @@ export function toFcpxml(p, name = 'CMC') {
   const parts = [];
   for (const c of p.clips.filter((k) => !p.hidden.includes(k.layer)).sort((a, b) => a.start - b.start)) {
     const kind = kindOf(p, c), m = mediaOf(p, c);
-    if (['camera', 'group', 'particle', 'wave', 'shape', 'deco', 'flip', 'draw', 'missing'].includes(kind)) { L.add({ camera: 'カメラ', group: 'グループの動き', particle: '粒', wave: '音の波形', deco: '背景・飾り', flip: '絵の切り替え', draw: 'コマ描き', shape: '図形', missing: '見つからない素材' }[kind]); continue; }
+    if (['camera', 'adjust', 'group', 'particle', 'wave', 'shape', 'deco', 'flip', 'draw', 'missing'].includes(kind)) { L.add({ camera: 'カメラ', adjust: '調整レイヤー', group: 'グループの動き', particle: '粒', wave: '音の波形', deco: '背景・飾り', flip: '絵の切り替え', draw: 'コマ描き', shape: '図形', missing: '見つからない素材' }[kind]); continue; }
     if (m?.psd) { L.add('PSD 立ち絵'); continue; }
-    if (kind !== 'audio') { noteLost(L, c); if (kind !== 'video' && kind !== 'image' && (c.bg || valueAt(c, 'strokeW', 0))) L.add('文字の縁・背景'); }
+    if (kind === 'audio') noteSound(L, c); if (kind !== 'audio') { noteLost(L, c); if (kind !== 'video' && kind !== 'image' && (c.bg || valueAt(c, 'strokeW', 0))) L.add('文字の縁・背景'); }
     if (kind === 'voice' || kind === 'audio') parts.push({ c, m, kind: 'audio', layer: c.layer });
     if (kind !== 'audio' && !(kind === 'voice' && c.sub === false)) parts.push({ c, m, kind: kind === 'voice' ? 'text' : kind, layer: c.layer });
   }

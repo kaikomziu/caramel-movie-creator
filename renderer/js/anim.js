@@ -2,6 +2,8 @@
 // キーフレームは clip.keys[項目] = [{ t: クリップ先頭からのフレーム, v: 値, e: 次のキーまでの緩急, o / i: 道すじの曲がり（出る側 / 入る側。x と y だけ） }]
 // くり返しは clip.rep[項目] = 'loop' | 'turn' | 'add'（最後のキーのあと、どう続けるか）
 
+import { duckAt } from './duck.js';
+
 // 項目: [名前, 最小, 最大, 刻み, 初期値]
 export const PROPS = {
   x: ['X', -4000, 4000, 1, 0], y: ['Y', -4000, 4000, 1, 0], scale: ['拡大率', 0, 1000, 0.1, 100], rotation: ['回転', -3600, 3600, 0.1, 0], opacity: ['不透明度', 0, 100, 1, 100],
@@ -211,8 +213,9 @@ export const inLen = (c) => (c.tin ? Math.min(c.tin.dur, c.dur) : 0);
 export const outLen = (p, c) => (c.tout && !nextOf(p, c)?.tin ? Math.min(c.tout.dur, c.dur) : 0);
 export const extOf = (p, c) => { const n = nextOf(p, c); return n ? inLen(n) : 0; };
 // 音を鳴らせる速さか。ブラウザの再生が 1/16〜16 倍までなので、書き出しもそれに合わせる（プレビューと違う音にしない）
-export const audible = (c) => { const s = c.speed || 1, v = c.curve ? c.curve.pts.map((q) => q[1] * s) : [s]; return Math.min(...v) >= 1 / 16 && Math.max(...v) <= 16; };
-export const srcTime = (p, c, t) => c.in + (c.curve ? (flow(c.curve, c.curve.a + t) - flow(c.curve, c.curve.a)) / p.fps : t / p.fps) * (c.speed || 1);
+export const audible = (c) => { if (c.frz) return false; const s = c.speed || 1, v = c.curve ? c.curve.pts.map((q) => q[1] * s) : [s]; return Math.min(...v) >= 1 / 16 && Math.max(...v) <= 16; };
+// frz: 止めた絵。ずっと同じ時刻を見せる
+export const srcTime = (p, c, t) => c.frz ? c.in : c.in + (c.curve ? (flow(c.curve, c.curve.a + t) - flow(c.curve, c.curve.a)) / p.fps : t / p.fps) * (c.speed || 1);
 
 // ---- 速度カーブ。c.curve = { a: いまの始まりがカーブの何フレーム目か, len: カーブ全体のフレーム数, pts: [[場所 0〜1, 速さ]] }。速さ (倍) にさらに掛かる
 export const CURVE_MIN = 0.1, CURVE_MAX = 10;
@@ -248,13 +251,14 @@ export function curvePts(c) {
 export const LATE = 0.4871; // 素材のどのコマを映すか決めるとき、時刻に足すコマ数。切りのよい速さで、ちょうど境目に来ない端数にする
 // 素材の時刻 s 秒になるフレーム（小数）
 export function timeAt(p, c, s) {
+  if (c.frz) return s <= c.in ? -Infinity : Infinity; // 止めた絵は、いくらでも延ばせる
   if (!c.curve) return ((s - c.in) * p.fps) / (c.speed || 1);
   const far = ((Math.abs(s - c.in) * p.fps) / (c.speed || 1)) / Math.min(...c.curve.pts.map((q) => q[1])) + 1; let lo = -far, hi = far;
   for (let i = 0; i < 60; i++) { const m = (lo + hi) / 2; if (srcTime(p, c, m) < s) lo = m; else hi = m; }
   return hi;
 }
 // a の続きがそのまま b になっているか（切っただけのクリップ）
-export const flows = (p, a, b) => (a.speed || 1) === (b.speed || 1) && !a.curve === !b.curve && Math.abs(srcTime(p, a, a.dur) - b.in) < 0.25 / p.fps && (!a.curve || (Math.abs(a.curve.a + a.dur - b.curve.a) < 1e-6 && a.curve.len === b.curve.len && JSON.stringify(a.curve.pts) === JSON.stringify(b.curve.pts)));
+export const flows = (p, a, b) => !a.frz === !b.frz && (a.speed || 1) === (b.speed || 1) && !a.curve === !b.curve && Math.abs(srcTime(p, a, a.dur) - b.in) < 0.25 / p.fps && (!a.curve || (Math.abs(a.curve.a + a.dur - b.curve.a) < 1e-6 && a.curve.len === b.curve.len && JSON.stringify(a.curve.pts) === JSON.stringify(b.curve.pts)));
 
 // フレーム f で描くもの（奥から順）。role: in=現れる途中 out=消える途中 under=次のクリップの下敷き
 // グループに入っているクリップは、グループの children に入る。f は小数でもよい（モーションブラー用）
@@ -311,16 +315,18 @@ export function cameraAt(p, f, c = cameraClip(p, Math.floor(f + 1e-6))) {
 // クリップごとの効き方。cam が 0 なら画面に固定、100 より大きいと手前にあるように大きく動く（視差）
 export function camFor(cam, k) { return { x: cam.x * k, y: cam.y * k, zoom: cam.zoom ** k, rot: cam.rot * Math.min(1, k) }; }
 
+// 「音量をそろえる」で決めた直し（dB）を倍率に
+export const lvOf = (c) => (c.lv ? 10 ** (c.lv / 20) : 1);
 // 音の大きさ（1 = 100%）。切り替えの間は音もなめらかにつなぐ
 export function gainAt(p, c, t) {
-  let g = valueAt(c, 'volume', t) / 100;
+  let g = (valueAt(c, 'volume', t) / 100) * lvOf(c);
   const i = inLen(c), o = outLen(p, c), x = extOf(p, c);
   if (t < i) g *= t / i;
   if (t > c.dur) g *= x ? Math.max(0, 1 - (t - c.dur) / x) : 0;
   else if (o && t > c.dur - o) g *= (c.dur - t) / o;
-  return g;
+  return c.duck > 0 ? g * duckAt(p, c, c.start + t) : g;
 }
-export const gainMoves = (p, c) => !!(c.keys?.volume?.length || inLen(c) || outLen(p, c) || extOf(p, c));
+export const gainMoves = (p, c) => !!(c.keys?.volume?.length || inLen(c) || outLen(p, c) || extOf(p, c) || c.duck > 0);
 
 // ---- 動きのひな形。押すとキーフレームが入り、あとから自由に直せる
 const E = Object.fromEntries(Object.entries(EASES).map(([k, v]) => [k, v[1]]));
@@ -355,13 +361,13 @@ export const MOTIONS = {
   type: ['1 文字ずつ出る', (c, s) => { setKey(c, 'reveal', 0, 0, E.linear); setKey(c, 'reveal', Math.min(c.dur - 1, s.sec(Math.max(0.3, [...(c.text || '')].length * 0.08))), 100); }, 'text'],
 };
 // そのクリップに使えるひな形か
-export const motionFits = (id, c) => { const k = MOTIONS[id][2]; return !k || (k === 'shape' ? c.type === 'shape' : k === 'text' ? c.type === 'text' || c.type === 'voice' : (k === 'camera') === (c.type === 'camera')); };
+export const motionFits = (id, c) => { if (c.type === 'adjust') return false; const k = MOTIONS[id][2]; return !k || (k === 'shape' ? c.type === 'shape' : k === 'text' ? c.type === 'text' || c.type === 'voice' : (k === 'camera') === (c.type === 'camera')); };
 export function applyMotion(p, c, id, at) {
   MOTIONS[id][1](c, { fps: p.fps, w: p.width, h: p.height, at: Math.min(c.dur - 1, Math.max(0, at)), sec: (n) => Math.max(1, Math.round(n * p.fps)) });
 }
 
 // ffmpeg だけで書き出せる、動かないふつうの映像かどうか
 const PLAIN = new Set(['x', 'y', 'scale', 'opacity', 'volume']);
-export const isPlain = (c) => !c.type && !c.sway?.length && !c.cin && !c.cout && !c.cloop && !c.curve && !c.parent && !c.chroma && !c.mask && !c.matte && !c.flipH && !c.flipV && (!c.blend || c.blend === 'source-over') &&
+export const isPlain = (c) => !c.type && !c.frz && !c.sway?.length && !c.cin && !c.cout && !c.cloop && !c.curve && !c.parent && !c.chroma && !c.mask && !c.matte && !c.flipH && !c.flipV && (!c.blend || c.blend === 'source-over') &&
   !Object.entries(c.keys || {}).some(([id, l]) => id !== 'volume' && l.length) &&
   Object.keys(PROPS).every((id) => PLAIN.has(id) || /^(shadow[DB]|key|mask.|mb$|cam$|shake|whz|sw[AW]$)/.test(id) || base(c, id) === PROPS[id][4]);

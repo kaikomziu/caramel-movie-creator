@@ -42,23 +42,28 @@ const SECTIONS = [
   ['登場・退場のアニメ', VIS, [['tanim', 'cin', '登場'], ['tanim', 'cout', '退場'], ['tanim', 'cloop', 'ずっと']]],
   ['位置と大きさ', VIS, ['x', 'y', 'scale', 'rotation', 'opacity', ['checks', '', '', [['flipH', '左右反転'], ['flipV', '上下反転']]], ['select', 'blend', '重ね方', BLENDS]]],
   ['立体と変形', VIS, [['preset', 'solid', 'ひな形'], 'rx', 'ry', 'persp', ['button', 'bend', '四隅をプレビューで動かす'], ['note', '', '角を Ctrl+ドラッグでも変形できます'], 'qx0', 'qy0', 'qx1', 'qy1', 'qx2', 'qy2', 'qx3', 'qy3']],
-  ['動く効果', VIS, [['preset', 'fx', 'ひな形'], 'fxGl', 'fxRgb', 'fxWave', 'fxWaveL', 'fxWaveS', 'fxVhs', 'fxZoom', 'fxSpin', 'fxDir', 'fxDirA', 'fxTwist', 'fxBulge', 'fxNoise', 'fxVig']],
+  ['動く効果', [...VIS, 'adjust'], [['preset', 'fx', 'ひな形'], 'fxGl', 'fxRgb', 'fxWave', 'fxWaveL', 'fxWaveS', 'fxVhs', 'fxZoom', 'fxSpin', 'fxDir', 'fxDirA', 'fxTwist', 'fxBulge', 'fxNoise', 'fxVig']],
   ['残像', VIS, [['preset', 'echo', 'ひな形'], 'ecN', 'ecT', 'ecO', ['note', '', '動いているときに、少し前の場所の絵が残ります']]],
   ['連続複製', VIS, [['preset', 'repeat', 'ひな形'], 'rpN', 'rpX', 'rpY', 'rpC', 'rpR', 'rpS', 'rpO', 'rpT', ['checks', '', '', [['rpMid', '真ん中にそろえる'], ['rpUp', '円でも向きを変えない']]]]],
   ['音に合わせて動かす', VIS, [['preset', 'sound', 'ひな形'], ...HEAR, 'auS', 'auY', 'auX', 'auR', 'auG', 'auB', 'auO']],
   ['自動のゆれ', VIS, ['wx', 'wy', 'wr', 'ws', 'wo', 'whz']],
+  ['調整レイヤー', ['adjust'], [['note', '', 'これより下のレイヤー全部に、色や効果がかかります'], ['num', 'opacity', '効き具合']]],
+  ['ぼかし・光', ['adjust'], ['blur', 'glow']],
+  ['かける範囲', ['adjust'], [['select', 'mask', '形', { '': '画面の全体', ...SOLID }], ['checks', '', '', [['maskInv', '形の外側にかける']]], 'maskX', 'maskY', 'maskW', 'maskH', 'maskR', 'maskF']],
   ['カメラ', ['camera'], ['x', 'y', ['num', 'scale', 'ズーム'], 'rotation']],
   ['カメラのゆれ', ['camera'], ['shake', 'shakeHz']],
   ['奥行き（カメラ）', VIS, ['cam', ['note', '', '0 = 画面に固定（字幕など）、50 = 遠く、100 = ふつう、150 = 手前']]],
-  ['音', ['voice'], ['volume']],
-  ['音と速さ', ['video', 'audio'], ['volume', ['speed', 'speed', '速さ (倍)']]],
+  ['音', ['voice'], ['volume', ['plain', 'lv', '音量の直し (dB)', [-40, 30, 0.1, 0]], ['button', 'loud', '音量をそろえる']]],
+  ['音と速さ', ['video', 'audio'], ['volume', ['speed', 'speed', '速さ (倍)'], ['plain', 'lv', '音量の直し (dB)', [-40, 30, 0.1, 0]], ['button', 'loud', '音量をそろえる'], ['button', 'noise', 'ノイズを減らす...'], ['button', 'reverse', '逆再生にする / 戻す']]],
+  ['声のときに下げる', ['video', 'audio'], [['plain', 'duck', '下げる量 (dB)', [0, 40, 1, 0]], ['voices', 'duckBy', '合わせる声'], ['note', '', '声やセリフが鳴っている間だけ、この音を下げます。0 なら下げません（12 くらいがふつう）']]],
   ['速度カーブ', ['video', 'audio'], [['curve']]],
-  ['マスク', VIS, [['select', 'mask', '形', { '': 'なし', ...SOLID, path: '自由な形' }], ['button', 'drawMask', '形をプレビューに描く'], ['checks', '', '', [['maskInv', '内側を消す']]], 'maskX', 'maskY', 'maskW', 'maskH', 'maskR', 'maskF', ['checks', '', '', [['matte', 'すぐ下のものの形で切り抜く']]]]],
+  ['マスク', VIS, [['select', 'mask', '形', { '': 'なし', ...SOLID, path: '自由な形' }], ['button', 'drawMask', '形をプレビューに描く'], ['checks', '', '', [['maskInv', '内側を消す']]], 'maskX', 'maskY', 'maskW', 'maskH', 'maskR', 'maskF']],
+  ['クリッピング', VIS, [['checks', '', '', [['matte', '下のオブジェクトの形で切り抜く']]], ['checks', '', '', [['matteInv', '反転（形の外側だけ出す）'], ['matteL', '明るさで切り抜く（白 = 出る・黒 = 消える）']]], ['checks', '', '', [['matteHide', '土台は出さない（形だけ使う）']]], ['note', '', '何枚も続けて重ねると、全部が同じ土台で切り抜かれます']]],
   ['モーションブラー', [...VIS, 'camera'], [['checks', '', '', [['mblur', '動きに合わせてぶれさせる']]], 'mb']],
   ['切り抜き', [...MEDIA, 'flip', 'text'], ['cropL', 'cropR', 'cropT', 'cropB', 'radius']],
-  ['色', VIS, ['bright', 'contrast', 'sat', 'hue']],
+  ['色', [...VIS, 'adjust'], ['bright', 'contrast', 'sat', 'hue']],
   ['効果', VIS, ['blur', 'glow', 'shadow', ['color', 'shadowColor', '影の色', '#000000'], 'shadowD', 'shadowB']],
-  ['モザイク', [...MEDIA, 'flip', 'text', 'shape', 'voice'], ['mosaic']],
+  ['モザイク', ['adjust', ...MEDIA, 'flip', 'text', 'shape', 'voice'], ['mosaic']],
   ['クロマキー（色を消す）', [...MEDIA, 'flip'], [['optcolor', 'chroma', '消す色', '#00ff00'], 'keyTol', 'keySoft']],
 ];
 
@@ -66,7 +71,7 @@ const SECTIONS = [
 const TABS = { base: '基本', move: '動き', fx: '効果', snd: '音・速さ', all: 'すべて' };
 const GROUP = Object.fromEntries(Object.entries({
   move: ['文字のアニメ', '髪揺れ・なびき', '登場・退場のアニメ', '残像', '音に合わせて動かす', '自動のゆれ', 'カメラのゆれ', '奥行き（カメラ）', 'モーションブラー'],
-  fx: ['立体と変形', '動く効果', '連続複製', 'マスク', '色', '効果', 'モザイク', 'クロマキー（色を消す）'], snd: ['音', '音と速さ', '速度カーブ'],
+  fx: ['立体と変形', '動く効果', '連続複製', 'マスク', 'クリッピング', 'ぼかし・光', 'かける範囲', '色', '効果', 'モザイク', 'クロマキー（色を消す）'], snd: ['音', '音と速さ', '声のときに下げる', '速度カーブ'],
 }).flatMap(([g, l]) => l.map((n) => [n, g])));
 const PLUS = new Set([...Object.keys(GROUP), '位置と大きさ', '切り抜き', 'カメラ']); // 印と「元に戻す」を付ける見出し（中身そのものの欄には付けない）
 const words = (r) => (typeof r === 'string' ? A.PROPS[r][0] : [r[2], ...(r[0] === 'checks' ? r[3].map((k) => k[1]) : r[0] === 'preset' ? Object.values(PRESETS[r[1]].list).map((v) => v[0]) : r[3] && typeof r[3] === 'object' && !Array.isArray(r[3]) ? Object.values(r[3]) : [])].join(' '));
@@ -78,12 +83,13 @@ function rowUsed(c, r) {
   if (type === 'checks') return opt.some(([k]) => !!c[k]);
   if (type === 'select') return !!c[id] && c[id] !== Object.keys(opt)[0];
   if (type === 'speed') return (c.speed || 1) !== 1;
+  if (type === 'plain') return (c[id] ?? opt[3]) !== opt[3];
   return type === 'sway' ? !!c.sway?.length : type === 'curve' ? !!c.curve : type === 'tanim' || type === 'optcolor' ? !!c[id] : false;
 }
 function rowBack(p, c, r) {
   if (typeof r === 'string') { for (const k of ['keys', 'rep']) if (c[k]?.[r]) { c[k] = { ...c[k] }; delete c[k][r]; if (!Object.keys(c[k]).length) delete c[k]; } c[r] = A.PROPS[r][4]; return; }
   const [type, id, , opt] = r;
-  if (type === 'num') rowBack(p, c, id); else if (type === 'checks') { for (const [k] of opt) c[k] = false; } else if (type === 'select' || type === 'color') delete c[id]; else if (type === 'tanim' || type === 'optcolor') c[id] = null;
+  if (type === 'plain') c[id] = opt[3]; else if (type === 'voices') delete c[id]; else if (type === 'num') rowBack(p, c, id); else if (type === 'checks') { for (const [k] of opt) c[k] = false; } else if (type === 'select' || type === 'color') delete c[id]; else if (type === 'tanim' || type === 'optcolor') c[id] = null;
   else if (type === 'preset') applyPreset(p, c, id, ''); else if (type === 'sway') delete c.sway; else if (type === 'curve') M.setCurve(p, c, null); else if (type === 'speed' && ['video', 'audio'].includes(M.kindOf(p, c))) M.setSpeed(p, c, 1);
 }
 // 機能の検索に出す、設定の名前の一覧
@@ -275,7 +281,15 @@ export class Props {
       s.onchange = () => { const v = s.value; s.blur(); this.change((c) => { c[id] = v === '' ? null : Number(v); }, true); };
       this.rows.push((c) => {
         const p = this.app.project, ls = [...new Set(p.clips.filter((k) => M.mediaOf(p, k)?.hasAudio).map((k) => k.layer))].sort((x, y) => x - y); if (Number.isInteger(c[id]) && !ls.includes(c[id])) ls.push(c[id]);
-        if (s.dataset.sig !== ls.join()) { s.dataset.sig = ls.join(); s.replaceChildren(new Option('全部の音', ''), ...ls.map((l) => new Option(`Layer${l + 1} の音だけ`, l))); } s.value = c[id] ?? '';
+        if (s.dataset.sig !== ls.join()) { s.dataset.sig = ls.join(); s.replaceChildren(new Option('全部の音', ''), ...ls.map((l) => new Option(`${M.layerName(p, l)} の音だけ`, l))); } s.value = c[id] ?? '';
+      }); return r;
+    }
+    if (type === 'voices') { // 曲を下げるときに聞く声
+      const r = el('label', 'prop other'), s = el('select'); s.dataset.opt = id; s.setAttribute('aria-label', label); r.append(el('span', '', label), s);
+      s.onchange = () => { const v = s.value; s.blur(); this.change((c) => { c[id] = v; }, true); };
+      this.rows.push((c) => {
+        const p = this.app.project, ls = [...new Set(p.clips.filter((k) => k !== c && M.mediaOf(p, k)?.hasAudio).map((k) => `layer:${k.layer}`))].sort((a, b) => a.slice(6) - b.slice(6)); if (c[id] && !ls.includes(c[id])) ls.push(c[id]); const sig = JSON.stringify([ls, p.names]);
+        if (s.dataset.sig !== sig) { s.dataset.sig = sig; s.replaceChildren(new Option('セリフとマイクの録音', ''), ...ls.map((l) => new Option(`${M.layerName(p, Number(l.slice(6)))} の音`, l))); } s.value = c[id] || '';
       }); return r;
     }
     if (type === 'note') return el('div', 'note', label);
@@ -331,12 +345,13 @@ export class Props {
     if (type === 'optcolor') { // 使う / 使わない を選べる色
       const on = el('input'); on.type = 'checkbox'; on.setAttribute('aria-label', `${label}を使う`); on.dataset.use = id;
       on.onchange = () => { set(on.checked ? i.value : null); on.blur(); };
-      const box = el('span', 'opt'); box.append(on, i); row.append(box);
+      const box = el('span', 'opt'); box.append(on, i, this.dip(id)); row.append(box);
       this.rows.push((c) => { on.checked = !!c[id]; i.disabled = !c[id]; i.value = c[id] || opt; });
-    } else { row.append(i); this.rows.push((c) => { if (document.activeElement !== i || (type !== 'area' && type !== 'word')) i.value = c[id] ?? (type === 'word' ? '' : typeof opt === 'string' ? opt : type === 'speed' ? 1 : type === 'select' ? Object.keys(opt)[0] : '#ffffff'); }); }
+    } else { if (type === 'color') { const box = el('span', 'opt'); box.append(i, this.dip(id)); row.append(box); } else row.append(i); this.rows.push((c) => { if (document.activeElement !== i || (type !== 'area' && type !== 'word')) i.value = c[id] ?? (type === 'word' ? '' : typeof opt === 'string' ? opt : type === 'speed' ? 1 : type === 'select' ? Object.keys(opt)[0] : '#ffffff'); }); }
     return row;
   }
 
+  dip(id) { const b = el('button', 'dip'); b.type = 'button'; b.title = 'プレビューから色を拾う'; b.setAttribute('aria-label', b.title); b.dataset.dip = id; b.innerHTML = '<svg viewBox="0 0 16 16" class="ln"><path d="M9 4l3 3M7.500 5.500l-5 5V13.500H5.500l5-5M9.500 3.500l1.500-1.500a1.800 1.800 0 012.700 2.700L12.200 6.200z"/></svg>'; b.onclick = (e) => { e.preventDefault(); b.blur(); this.app.extras.drop(id); }; return b; }
   update(quick) { // quick: 再生中。1 秒に 12 回くらいで足りる
     if (quick && performance.now() - (this.at || 0) < 80) return;
     this.at = performance.now();

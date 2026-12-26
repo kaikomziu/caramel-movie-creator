@@ -19,7 +19,7 @@ export class CelEdit {
   index() { const c = this.clip(), t = this.app.frame - c.start; return t >= 0 && t < c.dur ? celAt(this.app.project, c, t) : -1; }
   start(id) {
     this.id = id; const c = this.clip(), { project: p, frame: f } = this.app;
-    if (!this.begun) { this.begun = true; if (!p.clips.some((k) => k.id !== id && k.start <= f && M.endOf(k) > f && !['audio', 'camera'].includes(M.kindOf(p, k)))) this.color = '#ffffff'; } // 何も置いていない黒い画面では、白で始める
+    if (!this.begun) { this.begun = true; if (!p.clips.some((k) => k.id !== id && k.start <= f && M.endOf(k) > f && !['audio', 'camera', 'adjust'].includes(M.kindOf(p, k)))) this.color = '#ffffff'; } // 何も置いていない黒い画面では、白で始める
     this.app.pause(); this.app.selection = [id]; if (this.index() < 0) this.app.seek(c.start);
     this.bar.hidden = false; $('over').style.cursor = 'none'; this.app.refresh(); this.app.say('プレビューの上に描けます。N で次のコマ、Esc か「終わる」でやめます');
   }
