@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self'; font-src 'self' data:">
+<title>CaramelMovieCreator</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main>
+  <section id="explorer" class="pane">
+    <div class="path">
+      <button id="dirBack" title="戻る">←</button><button id="dirFwd" title="進む">→</button><button id="dirUp" title="上のフォルダへ">↑</button>
+      <input id="dirPath" spellcheck="false" aria-label="フォルダの場所"><button id="dirPick" title="フォルダを選ぶ">…</button>
+    </div>
+    <div class="cols"><span>名前</span><span>サイズ</span><span>更新日時</span></div>
+    <div id="files" class="list" tabindex="0"></div>
+  </section>
+
+  <section id="preview" class="pane">
+    <div id="stage"><canvas id="screen"></canvas><canvas id="over"></canvas><div id="dropHint">動画をここか、下のタイムラインにドラッグ<br><small>左の一覧をダブルクリックしても追加できます</small></div></div>
+    <canvas id="meter" width="16"></canvas>
+    <div id="celBar" hidden></div>
+    <div id="transport">
+      <output id="tc">00:00:00.00</output>
+      <input id="seek" type="range" min="0" max="0" value="0" aria-label="再生位置">
+      <button data-act="play" id="playBtn" title="再生 / 一時停止 (Space)"><svg viewBox="0 0 16 16"><path id="playIcon" d="M3 1l11 7-11 7z"/></svg></button>
+      <button data-act="stop" title="停止して先頭へ"><svg viewBox="0 0 16 16"><path d="M2 2h12v12H2z"/></svg></button>
+      <button data-act="prev" title="1 フレーム戻る (←)"><svg viewBox="0 0 16 16"><path d="M10 2v12L2 8zM12 2h2v12h-2z"/></svg></button>
+      <button data-act="next" title="1 フレーム進む (→)"><svg viewBox="0 0 16 16"><path d="M6 2v12l8-6zM2 2h2v12H2z"/></svg></button>
+      <button data-act="prevEdge" title="前の切れ目 (↑)"><svg viewBox="0 0 16 16"><path d="M8 2v12L1 8zM15 2v12L8 8z"/></svg></button>
+      <button data-act="nextEdge" title="次の切れ目 (↓)"><svg viewBox="0 0 16 16"><path d="M1 2v12l7-6zM8 2v12l7-6z"/></svg></button>
+      <button data-act="home" title="先頭 (Home)"><svg viewBox="0 0 16 16"><path d="M1 2h2v12H1zM10 2v5h5v2h-5v5L4 8z"/></svg></button>
+      <button data-act="end" title="末尾 (End)"><svg viewBox="0 0 16 16"><path d="M13 2h2v12h-2zM6 2v5H1v2h5v5l6-6z"/></svg></button>
+      <select id="pq" title="プレビューの細かさ（書き出しには影響しません）" aria-label="プレビューの細かさ"><option value="0">自動</option><option value="1">きれい</option><option value="0.5">軽い</option><option value="0.25">とても軽い</option></select>
+      <input id="vol" type="range" min="0" max="100" value="100" title="プレビューの音量（書き出しには影響しません）" aria-label="プレビューの音量">
+    </div>
+  </section>
+
+  <aside id="right">
+    <section class="pane" id="objects"><h2>オブジェクトリスト</h2><div id="objList" class="list"></div></section>
+    <section class="pane" id="props"><h2>設定</h2><div id="propBody"></div></section>
+  </aside>
+
+  <section id="mediaPane" class="pane"><h2>素材リスト<span><button data-act="import" title="素材を読み込む (Ctrl+I)">＋</button></span></h2><div class="adds"><button data-act="addText" title="テキストを追加 (T)">＋ テキスト</button><button id="addShape" title="図形を追加">＋ 図形</button><button data-act="addCamera" title="2D カメラを追加 (C)">＋ カメラ</button><button id="addParticle" data-act="addParticle" title="紙吹雪・雪・火花などを追加">＋ 粒</button><button data-act="addWave" title="音に合わせて動く波形を追加">＋ 波形</button><button id="addDeco" data-act="addDeco" title="動く模様・集中線・枠・図形の飛び出しなどを追加">＋ 飾り</button><button data-act="addFlip" title="何枚かの絵を、拍やコマ数で順に切り替える">＋ 切替絵</button><button data-act="drawCels" title="プレビューの上に 1 コマずつ描く (D)">＋ コマ描き</button></div><div id="mediaList" class="list"></div></section>
+
+  <section id="timelinePane" class="pane"><div id="voiceBar"><select id="who" aria-label="話し手" title="話し手"></select><input id="say" type="text" placeholder="セリフを打って Enter（V）" aria-label="セリフ"><button id="sayAdd">追加</button><button data-act="script" title="台本からまとめて入れる">台本</button><button data-act="caption" title="動画の声を文字にして、字幕を並べる">自動字幕</button><button data-act="beat" title="曲の BPM を調べて、拍の線を出す (B)">拍</button><button id="obsBtn" title="OBS の録画を始める / 止める" hidden>● OBS で録画</button></div><div id="tl" tabindex="0"><canvas id="tlc"></canvas><div id="tlSpace"></div></div></section>
+
+  <section id="cutPane" class="pane">
+    <div class="tabs"><button data-tab="cut" class="on">カット</button><button data-tab="motion">動き</button><button data-tab="trans">切り替え</button><button data-tab="ease">緩急</button><button data-tab="looks">お気に入り</button></div>
+    <div data-page="motion" class="page" hidden><div id="motionList" class="grid2"></div></div>
+    <div data-page="trans" class="page" hidden>
+      <label class="field"><span>始まり</span><select id="tin"></select></label><label class="field"><span>長さ (秒)</span><input id="tinDur" type="number" min="0.05" max="20" step="0.1"></label>
+      <label class="field"><span>終わり</span><select id="tout"></select></label><label class="field"><span>長さ (秒)</span><input id="toutDur" type="number" min="0.05" max="20" step="0.1"></label>
+      <p class="note">前のクリップにぴったり付いていると、「始まり」が 2 つの間の切り替えになります。音も一緒につながります。</p>
+    </div>
+    <div data-page="ease" class="page" hidden>
+      <select id="graphProp" aria-label="緩急を付ける項目"></select><canvas id="graph"></canvas><div id="easeList" class="grid3"></div>
+      <label class="field"><span>くり返し</span><select id="repSel" title="最後のキーフレームのあと、この項目の動きをどう続けるか"></select></label>
+      <label class="note"><input id="easeAll" type="checkbox" checked>同じ時刻のキーをまとめて変える</label>
+    </div>
+    <div data-page="looks" class="page" hidden>
+      <div class="lookadd"><input id="lookName" type="text" maxlength="40" placeholder="名前（例: 字幕 黄色）" aria-label="お気に入りの名前"><button id="lookAdd" title="選んでいるクリップから登録する">登録</button></div>
+      <div id="lookParts"></div><div id="lookList" class="grid2"></div>
+    </div>
+    <div data-page="cut" class="cuts">
+      <button data-act="split" class="main">分割<kbd>S</kbd></button>
+      <button data-act="cutL">左を切る<kbd>Q</kbd></button>
+      <button data-act="cutR">右を切る<kbd>W</kbd></button>
+      <button data-act="cutLR">左を切って詰める<kbd>Shift+Q</kbd></button>
+      <button data-act="cutRR">右を切って詰める<kbd>Shift+W</kbd></button>
+      <button data-act="del">削除<kbd>Del</kbd></button>
+      <button data-act="delR">削除して詰める<kbd>Shift+Del</kbd></button>
+      <button data-act="gaps">すき間を詰める<kbd>G</kbd></button>
+      <button data-act="silence">無音を切って詰める<kbd>M</kbd></button>
+      <button data-act="cutBeat">拍で切り分ける<kbd>Shift+B</kbd></button>
+      <button data-act="export" class="export">動画を書き出す<kbd>Ctrl+E</kbd></button>
+    </div>
+  </section>
+</main>
+<footer><span id="stPos"></span><span id="stMsg" role="status"></span><span id="stInfo"></span></footer>
+<div id="ctx" hidden></div>
+<dialog id="dlg"></dialog>
+<script type="module" src="/js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,22 @@
+// 重さの測定: 起動・待機・再生（クリップ 300 個 + 文字）・操作・書き出し
+import { _electron } from 'playwright-core'; import { createRequire } from 'node:module'; import path from 'node:path'; import fs from 'node:fs';
+const require = createRequire(import.meta.url), out = path.resolve(import.meta.dirname, 'out'), user = path.join(out, 'user-perf'); fs.mkdirSync(user, { recursive: true });
+const exe = process.env.CMC_EXE, t0 = Date.now();
+const e = await _electron.launch({ executablePath: exe || require('electron'), args: [...(exe ? [] : [path.resolve(import.meta.dirname, '..')]), '--disable-features=CalculateNativeWinOcclusion', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'], env: { ...process.env, CMC_USER_DATA: user } });
+const w = await e.firstWindow(); await w.waitForFunction(() => window.__cmc && document.querySelector('.file, #files .empty')); console.log('起動', Date.now() - t0, 'ms');
+const cpu = async (ms) => { await e.evaluate(({ app }) => { app.getAppMetrics(); }); await w.waitForTimeout(ms); return e.evaluate(({ app }) => { const m = app.getAppMetrics(); return `CPU ${m.reduce((s, p) => s + p.cpu.percentCPUUsage, 0).toFixed(1)}% メモリ ${(m.reduce((s, p) => s + p.memory.workingSetSize, 0) / 1024).toFixed(0)}MB`; }); };
+await w.waitForTimeout(1500); console.log('待機（空）', await cpu(3000));
+await w.evaluate(async (src) => { await __cmc.placeFiles([src], 0, 0); const { app, M, A } = __cmc;
+  app.edit(() => { const p = app.project; for (let i = 1; i < 300; i++) M.split(p, i * 6, []); for (let l = 1; l < 4; l++) { const c = M.addText(p, 0, l); c.dur = 1800; c.y = l * 200 - 400; A.applyMotion(p, c, 'float', 0); } });
+  app.select([app.project.clips.at(-1).id]); }, path.join(out, 'bench.mp4'));
+await w.waitForTimeout(1000); console.log('待機（300 個）', await cpu(3000));
+const long = await w.evaluate(async () => { const s = []; let last = performance.now(), on = true; const f = () => { const n = performance.now(); s.push(n - last); last = n; if (on) requestAnimationFrame(f); };
+  const { player } = __cmc; let work = 0, n = 0; const tick = player.tick.bind(player); player.tick = () => { const a = performance.now(); tick(); work += performance.now() - a; n++; };
+  player.seek(0); player.play(); requestAnimationFrame(f); await new Promise((r) => setTimeout(r, 5000)); on = false; player.pause(); s.sort((a, b) => a - b);
+  return `コマ間隔 中央 ${s[s.length >> 1].toFixed(1)} 悪いほう5% ${s[Math.floor(s.length * 0.95)].toFixed(1)} ms / 合成の JS ${(work / n).toFixed(2)} ms`; });
+console.log('再生', long);
+await w.evaluate(() => { __cmc.player.seek(0); __cmc.player.play(); }); await w.waitForTimeout(500); console.log('再生中', await cpu(3000)); await w.evaluate(() => __cmc.player.pause());
+console.log('操作', await w.evaluate(async () => { const { app, player } = __cmc; const T = async (n, fn) => { const a = performance.now(); for (let i = 0; i < n; i++) fn(i); return ((performance.now() - a) / n).toFixed(1); };
+  return `選択 ${await T(20, (i) => app.select([app.project.clips[i].id]))} ms / 編集 ${await T(20, (i) => app.edit(() => { app.project.clips[0].x = i; }))} ms / シーク ${await T(50, (i) => player.seek(i))} ms`; }));
+console.log('書き出し（文字 3 つ・1080p60）', await w.evaluate(async (dst) => { const p = JSON.parse(JSON.stringify(__cmc.app.project)); p.clips = p.clips.filter((c) => c.start < 360); for (const c of p.clips) c.dur = Math.min(c.dur, 360 - c.start); const t = Date.now(), r = await cmc.call('export:start', p, dst, {}); return `${((Date.now() - t) / 1000).toFixed(1)} 秒 / 素材 6 秒 ${r.encoder}`; }, path.join(out, 'perf.mp4')));
+await e.evaluate(({ app }) => app.exit(0)).catch(() => {}); process.exit(0);
