@@ -23,7 +23,7 @@ try {
   const w = await e.firstWindow();
   w.on('pageerror', (x) => errors.push(x.message));
   w.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-  await w.waitForSelector('.file');
+  await w.waitForSelector('.file'); await w.evaluate(() => __cmc.props.pick('all'));
   const st = () => w.evaluate(() => { const { app, player } = __cmc; return { frame: player.frame, playing: player.playing, clips: app.project.clips.map((c) => ({ ...c })).sort((a, b) => a.layer - b.layer || a.start - b.start), fps: app.project.fps, w: app.project.width }; });
   const color = (x = 0.9) => w.evaluate((k) => { const c = document.getElementById('screen'); return [...c.getContext('2d').getImageData(c.width * k, c.height * 0.1, 1, 1).data].slice(0, 3); }, x);
   const waitColor = async (want, name, x) => { let c; for (let i = 0; i < 40; i++) { c = await color(x); if (c.every((v, j) => Math.abs(v - want[j]) < 25)) return; await w.waitForTimeout(50); } assert.fail(`${name}: ${c} / 期待 ${want}`); };

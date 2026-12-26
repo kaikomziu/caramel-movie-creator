@@ -16,7 +16,7 @@ const exe = process.env.CMC_EXE, errors = [], ok = (m) => console.log('OK', m); 
 const e = await _electron.launch({ executablePath: exe || require('electron'), args: [...(exe ? [] : [path.resolve(import.meta.dirname, '..')]), '--disable-features=CalculateNativeWinOcclusion', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'], env: { ...process.env, CMC_USER_DATA: user } });
 try {
   const w = await e.firstWindow(); w.on('pageerror', (x) => errors.push(x.message)); w.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-  await w.waitForSelector('#files > *');
+  await w.waitForSelector('#files > *'); await w.evaluate(() => __cmc.props.pick('all'));
   const ev = (f, a) => w.evaluate(f, a), cur = () => ev(() => structuredClone(__cmc.app.project.clips.find((c) => c.id === __cmc.app.selection[0])));
   const settle = async (f) => { await ev((n) => { __cmc.player.drawnFrame = -1; __cmc.app.seek(n); }, f); await w.waitForFunction((n) => __cmc.player.drawnFrame === n, f, { polling: 10 }); };
   const snap = (n) => w.locator('#screen').screenshot({ path: path.join(out, `fx-${n}.png`) }), shot = (n) => w.screenshot({ path: path.join(out, `fx-${n}.png`) });
@@ -61,11 +61,11 @@ try {
   }
 
   if (only === 'draw') {
-    const add = async (label) => { await w.click('#addShape'); await w.click(`#ctx button:has-text("${label}")`); };
+    const add = async (label) => { await w.click('#addBtn'); await w.click('#addShape'); await w.click(`#ctx button:has-text("${label}")`); };
     await add('線・矢印'); await drag([-400, -200], [-100, -50]); let c = await cur(); assert.ok(Math.abs(c.w - 335) < 4 && Math.abs(c.rotation - 26.6) < 1 && c.headB, JSON.stringify(c)); ok('線・矢印をプレビューに引く');
     await add('手描きの線'); await drag([100, 0], [[200, -120], [300, 0], [400, 120], [500, 0]]); c = await cur(); assert.ok(c.path.length > 8 && Math.abs(c.w - 400) < 6, `${c.path.length} ${c.w}`); await w.click('[data-tab=motion]'); await w.click('[data-motion=draw]'); c = await cur(); assert.equal(c.keys.trimB.length, 2); ok('手描きの線を引いて、描かれるアニメを付ける');
     await add('手描きの線'); await w.keyboard.press('Escape'); assert.equal(await ev(() => __cmc.app.project.clips.length), 2); assert.ok(await ev(() => !__cmc.handles.ink && !__cmc.app.pending)); ok('Esc でやめると、何も残らない');
-    await w.click('#addParticle'); await w.click('#ctx button:has-text("紙吹雪")'); assert.equal((await cur()).type, 'particle'); await w.fill('[data-opt=ptN]', '150'); await w.press('[data-opt=ptN]', 'Enter'); assert.equal((await cur()).ptN, 150); await settle(20); await shot('ui-draw'); ok('粒を追加して量を変える');
+    await w.click('#addBtn'); await w.click('#addParticle'); await w.click('#ctx button:has-text("紙吹雪")'); assert.equal((await cur()).type, 'particle'); await w.fill('[data-opt=ptN]', '150'); await w.press('[data-opt=ptN]', 'Enter'); assert.equal((await cur()).ptN, 150); await settle(20); await shot('ui-draw'); ok('粒を追加して量を変える');
     const cont = await ev(async () => { const { app, M } = __cmc, { renderFrame } = await import('/js/compositor.js'), get = () => { const g = new OffscreenCanvas(640, 360).getContext('2d'); renderFrame(g, app.project, 60, 0.5, () => null); return g.getImageData(0, 0, 640, 360).data; }; const a = get(); app.edit(() => M.split(app.project, 40, app.project.clips.map((c) => c.id))); const b = get(); let n = 0; for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > 2) n++; return n; }); assert.equal(cont, 0); await w.keyboard.press('Control+z'); ok('粒と線は、分割しても続きから動く');
     await ev(async () => { // 図形と粒の見本
       const { app, M, A } = __cmc, p = app.project, { PARTICLES } = await import('/js/particles.js'), pen = p.clips.find((k) => k.shape === 'pen').path; p.clips = []; let l = 0;
@@ -95,7 +95,7 @@ try {
   }
 
   if (only === 'sound') {
-    await load([A1]); await size(); await w.click('[data-act=addWave]'); let c = await cur(); assert.equal(c.type, 'wave'); await w.waitForFunction(async () => (await import('/js/sound.js')).spectra.size === 1); await settle(32); await shot('ui-wave'); ok('波形を置くと、音を調べて動く');
+    await load([A1]); await size(); await w.click('#addBtn'); await w.click('[data-act=addWave]'); let c = await cur(); assert.equal(c.type, 'wave'); await w.waitForFunction(async () => (await import('/js/sound.js')).spectra.size === 1); await settle(32); await shot('ui-wave'); ok('波形を置くと、音を調べて動く');
     await ev(() => { const { app, M } = __cmc; app.edit(() => { const c = M.addShape(app.project, 'heart', 0, 3); Object.assign(c, { x: 400, y: -150, dur: 240 }); app.selection = [c.id]; }); }); await open('音に合わせて動かす'); await w.selectOption('[data-opt=preset-sound]', 'beat'); c = await cur(); assert.deepEqual([c.auS, c.auBand], [30, 'low']);
     const s = await ev(async () => { const { nudge } = await import('/js/clipanim.js'), p = __cmc.app.project, c = p.clips.at(-1); return Array.from({ length: 60 }, (_, i) => nudge(p, c, 30 + i).scale); }); const near = [1, 16, 31, 46].map((i) => s[i]), far = [13, 28, 43, 58].map((i) => s[i]); console.log('   ドンの直後', near.map((v) => v.toFixed(2)).join(' '), ' 直前', far.map((v) => v.toFixed(2)).join(' ')); assert.ok(Math.min(...near) > Math.max(...far) + 0.08); ok('低い音に合わせて大きくなる');
     await ev(async () => { const { app, M } = __cmc, p = app.project, { WAVES } = await import('/js/shapes.js'); Object.keys(WAVES).forEach((k, i) => { const c = M.addWave(p, 0, 5 + i); Object.assign(c, { wvKind: k, dur: 60, x: -420 + (i % 3) * 420, y: -230 + Math.floor(i / 3) * 230, w: 360, h: 200, fill2: i % 2 ? '#ff5a7a' : null }); }); p.clips[0].dur = 60; p.clips[0].opacity = 20; for (const c of p.clips) c.dur = 60; app.selection = []; app.commit(); }); await settle(32); await snap('waves');

@@ -1,0 +1,54 @@
+// 機能の検索（Ctrl+K）。COMMANDS に 1 行足せば増やせる
+const $ = (id) => document.getElementById(id);
+// ひらがな・カタカナ・全角半角・大文字小文字の違いをなくす
+export const plain = (t) => String(t).normalize('NFKC').toLowerCase().replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));
+export const hits = (text, query) => { const t = plain(text); return plain(query).split(/\s+/).filter(Boolean).every((q) => t.includes(q)); };
+
+// [操作の id, 名前, 分類, ほかの言い方]
+export const COMMANDS = [
+  ['importPlace', '動画・画像・音を選んで置く', '追加', 'ファイル 読み込み 素材 インポート'], ['import', '素材リストに読み込む', 'ファイル', 'インポート'], ['new', '新規プロジェクト', 'ファイル', '新しく作る'], ['open', 'プロジェクトを開く', 'ファイル', 'ひらく'], ['save', '上書き保存', 'ファイル', 'セーブ ほぞん'], ['saveAs', '名前を付けて保存', 'ファイル', ''], ['restore', '自動保存から戻す', 'ファイル', '復元 バックアップ'], ['export', '動画を書き出す', 'ファイル', '出力 mp4 エンコード レンダリング かきだす しゅつりょく'], ['settings', 'プロジェクトの設定', 'ファイル', '画面サイズ 解像度 fps フレームレート 縦動画 ショート せってい'],
+  ['undo', '元に戻す', '編集', 'アンドゥ もとにもどす'], ['redo', 'やり直す', '編集', 'リドゥ'], ['copy', 'コピー', '編集', 'ふくせい 複製'], ['paste', '貼り付け', '編集', 'ペースト'], ['selectAll', 'すべて選択', '編集', ''], ['copyLook', '見た目をコピー', '編集', 'スタイル'], ['pasteLook', '見た目を貼り付け', '編集', 'スタイル'], ['pasteMotion', '動きを貼り付け', '編集', ''], ['group', 'グループにまとめる', '編集', 'まとめる'], ['ungroup', 'グループを解く', '編集', '解除'],
+  ['split', '再生位置で分割', 'カット', '切る ぶんかつ きる'], ['cutL', '左を切る', 'カット', 'トリミング ひだりをきる'], ['cutR', '右を切る', 'カット', 'トリミング みぎをきる'], ['cutLR', '左を切って詰める', 'カット', ''], ['cutRR', '右を切って詰める', 'カット', ''], ['del', '削除', 'カット', '消す さくじょ けす'], ['delR', '削除して詰める', 'カット', '消す'], ['gaps', 'すき間を詰める', 'カット', '空白 つめる'], ['silence', '無音を切って詰める', 'カット', 'ジェットカット 自動 むおん'], ['cutBeat', '拍で切り分ける', 'カット', 'bpm リズム'],
+  ['addText', 'テキスト', '追加', '文字 字幕 テロップ もじ じまく'], ['voice', 'セリフ（読み上げ）', '追加', '声 ボイス voicevox ずんだもん こえ よみあげ'], ['script', '台本からセリフ', '追加', '声 まとめて'], ['caption', '自動字幕', '追加', '文字起こし whisper じまく'], ['addShape', '図形・線を選んで追加', '追加', 'ずけい せん'], ['addDeco', '背景・飾りを選んで追加', '追加', 'はいけい かざり'], ['addParticle', '粒を選んで追加', '追加', 'パーティクル つぶ かみふぶき'], ['addWave', '音の波形', '追加', 'オーディオ スペクトラム ビジュアライザー'], ['addCamera', 'カメラ', '追加', '2d ズーム'], ['addFlip', '絵の切り替え（切替絵）', '追加', 'スライドショー 口パク'], ['drawCels', 'コマ描き', '追加', '手描き アニメ 作画 てがき'],
+  ['key', 'キーフレームを打つ', '動き', '位置 大きさ'], ['burst', '文字をばらす', '動き', '一文字ずつ 文字pv 分解'], ['swayLine', '髪揺れの線を引く', '動き', 'なびき ゆれ 髪 かみゆれ'], ['swayAll', '絵の全体を揺らす', '動き', '髪揺れ なびき'], ['bend', '四隅を動かして変形', '動き', '自由変形'], ['drawMask', '自由な形のマスクを描く', '動き', '切り抜き'], ['beat', '拍（BPM）を調べる', '動き', 'テンポ リズム 曲 はく びーと'],
+  ['play', '再生 / 一時停止', '再生', 'さいせい'], ['stop', '停止して先頭へ', '再生', ''], ['home', '先頭へ', '再生', ''], ['end', '末尾へ', '再生', ''],
+  ['zoomIn', 'タイムラインを拡大', '表示', ''], ['zoomOut', 'タイムラインを縮小', '表示', ''], ['zoomFit', 'タイムライン全体を表示', '表示', ''], ['snap', '吸い付きを入れる / 切る', '表示', 'スナップ'], ['foldL', '左のパネルを出す / たたむ', '表示', ''], ['foldR', '設定のパネルを出す / たたむ', '表示', ''], ['resetPanels', 'パネルの広さを元に戻す', '表示', '配置 レイアウト'], ['fonts', 'フォントを増やす', '表示', 'google fonts booth'],
+  ['toAviutl', 'AviUtl2 へ書き出す', '連携', ''], ['fromAviutl', 'AviUtl2 から読み込む', '連携', ''], ['toFcpxml', 'DaVinci Resolve などへ書き出す', '連携', 'fcpxml'], ['fromFcpxml', 'DaVinci Resolve などから読み込む', '連携', 'fcpxml'], ['toSrt', '字幕を書き出す（SRT）', '連携', ''], ['fromSrt', '字幕を読み込む（SRT）', '連携', ''], ['apps', '外部ソフトで編集', '連携', 'krita audacity reaper'], ['watch', 'フォルダーの見張り', '連携', ''], ['obs', 'OBS と連携', '連携', '録画'], ['engines', '読み上げソフトを足す', '連携', 'voicevox 声'], ['ai', 'AI から操作（MCP）', '連携', 'claude'],
+  ['help', '操作方法', 'ヘルプ', 'ショートカット キー 使い方 つかいかた そうさほうほう'], ['about', 'CaramelMovieCreator について', 'ヘルプ', 'バージョン'],
+];
+
+// 名前のはじめで合うもの、名前の途中、ほかの言い方の順に並べる
+export function search(list, query, recent = []) {
+  if (!query.trim()) { const r = recent.map((n) => list.find((c) => c.id === n)).filter(Boolean); return [...r, ...list.filter((c) => c.first && !r.includes(c))]; }
+  const first = plain(query).split(/\s+/).filter(Boolean)[0] || '', rank = (c) => { const n = plain(c.name), at = n.indexOf(first); return (at < 0 ? 200 : at ? 100 : 0) + (c.low ? 50 : 0) + n.length / 10; };
+  return list.filter((c) => hits(`${c.name} ${c.kind} ${c.words || ''}`, query)).sort((a, b) => rank(a) - rank(b)).slice(0, 60);
+}
+
+export class Palette {
+  // items: いま出せるもの [{ id, name, kind, words, key, run }] を返す関数
+  constructor(items) {
+    this.items = items; this.box = $('pal'); this.q = $('palq'); this.list = $('palList');
+    this.q.oninput = () => { this.at = 0; this.draw(); };
+    this.q.onkeydown = (e) => {
+      e.stopPropagation(); if (e.isComposing) return;
+      const n = this.found.length, m = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+      if (m && n) { e.preventDefault(); this.at = (this.at + m + n) % n; this.mark(); } else if (e.key === 'Enter') { e.preventDefault(); this.go(this.found[this.at]); } else if (e.ctrlKey && e.key.toLowerCase() === 'k') { e.preventDefault(); this.box.close(); }
+    };
+    this.box.onpointerdown = (e) => { if (e.target === this.box) { const r = this.box.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) this.box.close(); } };
+  }
+  get open() { return this.box.open; }
+  show() { if (this.open) return; this.all = this.items(); this.q.value = ''; this.at = 0; this.draw(); this.box.showModal(); this.q.focus(); }
+  recent() { try { const r = JSON.parse(localStorage.getItem('palRecent')); return Array.isArray(r) ? r : []; } catch { return []; } }
+  draw() {
+    this.found = search(this.all, this.q.value, this.recent());
+    this.list.replaceChildren(...this.found.map((c, i) => {
+      const b = document.createElement('button'), k = document.createElement('small'), n = document.createElement('span'), s = document.createElement('kbd');
+      b.setAttribute('role', 'option'); b.tabIndex = -1; k.textContent = c.kind; n.textContent = c.name; s.textContent = c.key || ''; b.append(k, n, s);
+      b.onclick = () => this.go(c); b.onpointermove = () => { if (this.at !== i) { this.at = i; this.mark(); } }; return b;
+    }));
+    if (!this.found.length) { const d = document.createElement('div'); d.className = 'empty'; d.textContent = '見つかりません。別の言い方で試してください。'; this.list.append(d); }
+    this.mark();
+  }
+  mark() { [...this.list.children].forEach((b, i) => { const on = i === this.at && this.found.length > 0; b.classList.toggle('at', on); if (on) { b.setAttribute('aria-selected', 'true'); b.scrollIntoView({ block: 'nearest' }); } else b.removeAttribute('aria-selected'); }); }
+  go(c) { if (!c) return; localStorage.setItem('palRecent', JSON.stringify([c.id, ...this.recent().filter((k) => k !== c.id)].slice(0, 6))); this.box.close(); c.run(); }
+}

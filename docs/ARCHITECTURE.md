@@ -49,7 +49,10 @@ Electron + FFmpeg。画面のライブラリは使っていない。
 | `renderer/js/voice.js` | セリフの入力欄、台本、声の作り直し |
 | `renderer/js/fonts.js`, `fontface.js` | フォントのダイアログ / フォントの登録と読み込み |
 | `renderer/js/fontpick.js` | 設定欄のフォント選び。日本語で探すための言葉は `WORDS` に足す |
-| `renderer/js/props.js` | 設定パネル（`SECTIONS` に足す）と、動き・切り替え・緩急のタブ |
+| `renderer/js/props.js` | 設定パネル（`SECTIONS` に足し、タブは `GROUP` で決める）と、左の動き・切り替え・緩急 |
+| `renderer/js/panels.js` | パネルの広さと、出す / たたむ。広さは `localStorage` の `panels` に残す |
+| `renderer/js/palette.js` | 機能の検索（Ctrl+K）。`ACT` に操作を足したら `COMMANDS` にも 1 行足す |
+| `renderer/js/demo.js` | 「動き」「切り替え」の見本。小さなプロジェクトを作って `renderFrame` で描くので、本番と同じ絵になる |
 | `renderer/js/handles.js` | プレビュー上でつかむ操作 |
 | `renderer/export.html`, `renderer/js/export-window.js` | 書き出し用の隠れた画面 |
 | `renderer/js/timeline.js` | タイムラインの描画とマウス操作 |
@@ -58,6 +61,8 @@ Electron + FFmpeg。画面のライブラリは使っていない。
 
 ## 決まりごと
 
+- 画面の配置は `style.css` の `main` の格子。左から、道具箱（`#rail`、`data-tab`）・左のパネル（`data-page`）・プレビュー・設定、下にタイムライン。広さは `panels.js` が変数 `--lw` `--rw` `--bh` `--ex` で渡す
+- 設定の見出しを足したら `GROUP` に入れるタブを書く（書かなければ「基本」）。「使っている項目だけ」と「元に戻す」は `rowUsed` と `rowBack` が受け持つので、新しい種類の行を作ったら両方に足す
 - クリップの `start` と `dur` はフレーム数、`in`（素材のどこから使うか）は秒。
 - キーフレームは `clip.keys[項目] = [{ t, v, e }]`。`t` はクリップ先頭からのフレーム。分割や左を切る操作では、0 より前や終わりより後のキーも残す（動きを変えないため）。
 - 値は必ず `valueAt()` で読み、`setValue()` で書く（キーがあればキーを打つ）。

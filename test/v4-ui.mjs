@@ -17,7 +17,7 @@ const ok = (m) => console.log('OK', m);
 try {
   const w = await e.firstWindow();
   w.on('pageerror', (x) => errors.push(x.message)); w.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-  await w.waitForSelector('.file');
+  await w.waitForSelector('.file'); await w.evaluate(() => __cmc.props.pick('all'));
   const ev = (f, a) => w.evaluate(f, a), seek = (f) => ev((n) => __cmc.player.seek(n), f);
   const cur = () => ev(() => structuredClone(__cmc.app.project.clips.find((c) => c.id === __cmc.app.selection[0])));
   const P = async (x, y) => { const s = await w.locator('#screen').boundingBox(); return [s.x + x * s.width / 1280, s.y + y * s.height / 720]; };
@@ -52,7 +52,7 @@ try {
 
   if (!only || only === 'camera') {
     await ev(() => { const { app, M } = __cmc; app.edit(() => { const p = app.project, a = M.addShape(p, 'rect', 0, 1), b = M.addShape(p, 'rect', 0, 2); Object.assign(a, { x: 0, w: 100, h: 100, dur: 120, fill: '#ff0000' }); Object.assign(b, { x: 0, y: 250, w: 100, h: 100, dur: 120, fill: '#0000ff', cam: 0 }); p.clips[0].cam = 50; }); app.select([]); });
-    await settle(30); await w.click('[data-act=addCamera]'); let c = await cur(); assert.deepEqual([c.type, c.start, c.dur], ['camera', 0, 120]); assert.equal(await ev(() => __cmc.M.totalFrames(__cmc.app.project)), 120);
+    await settle(30); await w.click('#addBtn'); await w.click('[data-act=addCamera]'); let c = await cur(); assert.deepEqual([c.type, c.start, c.dur], ['camera', 0, 120]); assert.equal(await ev(() => __cmc.M.totalFrames(__cmc.app.project)), 120);
     await drag([640, 200], [840, 200]); c = await cur(); assert.ok(Math.abs(c.x + 200) < 3 && Math.abs(c.y) < 1, JSON.stringify([c.x, c.y]));
     await w.waitForTimeout(150); assert.deepEqual(await px(840, 360), [255, 0, 0]); assert.deepEqual(await px(640, 610), [0, 0, 255]); ok('ドラッグで景色が動く。効き 0 のものは画面に固定');
     await w.mouse.move(...await P(640, 200)); for (let i = 0; i < 4; i++) await w.mouse.wheel(0, -100); await w.waitForTimeout(450); c = await cur(); assert.ok(Math.abs(c.scale - 146.4) < 1, c.scale); await w.keyboard.press('Control+z'); c = await cur(); assert.equal(c.scale, 100); ok('ホイールでズーム、1 回で元に戻る');
@@ -98,7 +98,7 @@ try {
   }
 
   if (!only || only === 'font') {
-    await w.click('[data-act=addText]'); await w.waitForTimeout(150); await w.keyboard.press('Control+Enter'); await w.waitForTimeout(300);
+    await w.click('#addBtn'); await w.click('[data-act=addText]'); await w.waitForTimeout(150); await w.keyboard.press('Control+Enter'); await w.waitForTimeout(300);
     const names = async (q) => { await w.fill('#fontPick input', q); return w.$$eval('.fprow', (l) => l.map((r) => r.dataset.family)); };
     await w.click('.fontbtn'); await w.waitForFunction(() => document.querySelectorAll('.fprow').length > 50, null, { timeout: 15000 }); const all = await names(''); assert.ok(all.length > 50, `${all.length}`);
     for (const q of ['yu gothic', 'ＹＵ　ＧＯＴＨＩＣ', '游ゴシック', 'yugo thic']) { const l = await names(q); assert.ok(l.length && l.length < all.length && l.some((f) => /Yu Gothic|游ゴシック/.test(f)), `${q}: ${l}`); } ok(`PC のフォント ${all.length} 書体から、英語でも日本語でも探せる`);

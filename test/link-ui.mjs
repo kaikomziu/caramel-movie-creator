@@ -13,7 +13,7 @@ fs.writeFileSync(path.join(user, 'settings.json'), JSON.stringify({ lastDir: lib
 const exe = process.env.CMC_EXE, errors = []; let failed = true, e, w; const ok = (m) => console.log('OK', m), f = (n) => path.join(lib, n);
 async function launch() {
   e = await _electron.launch({ executablePath: exe || require('electron'), args: [...(exe ? [] : [path.resolve(import.meta.dirname, '..')]), '--disable-features=CalculateNativeWinOcclusion', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'], env: { ...process.env, CMC_USER_DATA: user } });
-  w = await e.firstWindow(); w.on('pageerror', (x) => errors.push(x.message)); w.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); }); await w.waitForSelector('.file, #files .empty');
+  w = await e.firstWindow(); w.on('pageerror', (x) => errors.push(x.message)); w.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); }); await w.waitForSelector('.file, #files .empty'); await w.evaluate(() => __cmc.props.pick('all'));
 }
 const clips = () => w.evaluate(() => structuredClone(__cmc.app.project.clips)), msg = () => w.textContent('#stMsg'), says = (t) => w.waitForFunction((t) => document.getElementById('stMsg').textContent.includes(t), t, { timeout: 15000 }), shot = (n) => w.screenshot({ path: path.join(out, `link-${n}.png`) });
 const act = (id) => w.evaluate((id) => __cmc.act(id), id), pick = (open, save) => e.evaluate(({ dialog }, [o, s]) => { dialog.showOpenDialog = async () => ({ canceled: !o, filePaths: [o] }); dialog.showSaveDialog = async () => ({ canceled: !s, filePath: s }); dialog.showMessageBoxSync = () => 0; }, [open, save]);

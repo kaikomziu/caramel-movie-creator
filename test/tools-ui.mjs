@@ -13,7 +13,7 @@ const exe = process.env.CMC_EXE, errors = []; let failed = true, e, w; const ok 
 async function launch() {
   e = await _electron.launch({ executablePath: exe || require('electron'), args: [...(exe ? [] : [path.resolve(import.meta.dirname, '..')]), '--disable-features=CalculateNativeWinOcclusion', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'], env: { ...process.env, CMC_USER_DATA: user } });
   w = await e.firstWindow(); w.on('pageerror', (x) => errors.push(x.message)); w.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-  await w.waitForSelector('.file, #files .empty');
+  await w.waitForSelector('.file, #files .empty'); await w.evaluate(() => __cmc.props.pick('all'));
 }
 const quit = () => e.evaluate(({ app }) => app.exit(0)).catch(() => {}).then(() => e.close().catch(() => {}));
 const clips = () => w.evaluate(() => structuredClone(__cmc.app.project.clips)), msg = () => w.textContent('#stMsg'), count = (n) => w.waitForFunction((n) => __cmc.app.project.clips.length === n, n, { timeout: 20000 });
@@ -77,7 +77,7 @@ async function captions() {
   ff('-f', 'lavfi', '-i', 'color=0x334455:s=640x360:r=30:d=120', '-f', 'lavfi', '-i', 'aevalsrc=0.004*(sin(1382*t)+sin(1741*t)+sin(2073*t)):d=120', ...say.flatMap((_, i) => ['-i', path.join(lib, `s${i}.wav`)]),
     '-filter_complex', `${say.map((_, i) => `[${i + 2}]aresample=48000,asplit=${n / 3}${Array.from({ length: n / 3 }, (_, k) => `[v${k * 3 + i}]`).join('')}`).join(';')};${Array.from({ length: n }, (_, k) => `[v${k}]adelay=${k * 10000 + 1000}:all=1[d${k}]`).join(';')};[1]${Array.from({ length: n }, (_, k) => `[d${k}]`).join('')}amix=inputs=${n + 1}:duration=first:normalize=0[o]`, '-map', '0:v', '-map', '[o]', '-pix_fmt', 'yuv420p', f);
   await launch(); await w.evaluate((f) => __cmc.placeFiles([f], 0, 0), f); await count(1); await w.evaluate(() => document.activeElement.blur());
-  await w.click('[data-act=caption]'); await w.waitForSelector('#go:has-text("字幕を作る")'); const t0 = Date.now(); await w.click('#go'); await w.waitForFunction(() => !document.getElementById('dlg').open || !document.getElementById('er').hidden, null, { timeout: 60000 });
+  await w.click('[data-tab=voice]'); await w.click('[data-act=caption]'); await w.waitForSelector('#go:has-text("字幕を作る")'); const t0 = Date.now(); await w.click('#go'); await w.waitForFunction(() => !document.getElementById('dlg').open || !document.getElementById('er').hidden, null, { timeout: 60000 });
   let c = (await clips()).filter((k) => k.cap).sort((a, b) => a.start - b.start); console.log(`   ${c.length} 個・${((Date.now() - t0) / 1000).toFixed(1)} 秒`, c.slice(0, 4).map((k) => `${(k.start / 30).toFixed(1)} ${k.text}`));
   // 文ごとに、出る時刻が実際の声と合っているか
   for (let k = 0; k < n; k++) { const s = c.find((q) => Math.abs(q.start / 30 - (k * 10 + 1)) < 0.5); assert.ok(s, `${k * 10 + 1} 秒の字幕がない: ${JSON.stringify(c.map((q) => [q.start / 30, q.text]))}`); assert.match(s.text, [/こんにちは/, /左の一覧/, /次に/][k % 3]); }

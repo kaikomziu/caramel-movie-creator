@@ -12,7 +12,7 @@ const exe = process.env.CMC_EXE, errors = [], ok = (m) => console.log('OK', m); 
 const e = await _electron.launch({ executablePath: exe || require('electron'), args: [...(exe ? [] : [path.resolve(import.meta.dirname, '..')]), '--disable-features=CalculateNativeWinOcclusion', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'], env: { ...process.env, CMC_USER_DATA: user } });
 try {
   const w = await e.firstWindow(); w.on('pageerror', (x) => errors.push(x.message)); w.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-  await w.waitForSelector('#files .empty');
+  await w.waitForSelector('#files .empty'); await w.evaluate(() => __cmc.props.pick('all'));
   const ev = (f, a) => w.evaluate(f, a), cur = () => ev(() => structuredClone(__cmc.app.project.clips.find((c) => c.id === __cmc.app.selection[0])));
   const settle = async (f) => { await ev((n) => { __cmc.player.drawnFrame = -1; __cmc.app.seek(n); }, f); await w.waitForFunction((n) => __cmc.player.drawnFrame === n, f, { polling: 10 }); };
   const shot = (n) => w.screenshot({ path: path.join(out, `motion-${n}.png`) });

@@ -20,7 +20,7 @@ const ok = (m) => console.log('OK', m);
 try {
   const w = await e.firstWindow();
   w.on('pageerror', (x) => errors.push(x.message)); w.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-  await w.waitForSelector('.file');
+  await w.waitForSelector('.file'); await w.evaluate(() => __cmc.props.pick('all'));
   const ev = (f, a) => w.evaluate(f, a), seek = (f) => ev((n) => __cmc.player.seek(n), f);
   const clips = () => ev(() => structuredClone(__cmc.app.project.clips)), sel = async () => (await clips()).find((c) => c.id === sid.id), sid = {};
   const cur = async () => { sid.id = await ev(() => __cmc.app.selection[0]); return sel(); };
@@ -72,7 +72,7 @@ try {
 
   if (!only || only === 'voice') {
     await w.waitForFunction(() => document.getElementById('who').options.length > 0, null, { timeout: 15000 });
-    await w.selectOption('#who', { index: await ev(() => [...document.getElementById('who').options].findIndex((o) => o.value.startsWith('windows|'))) });
+    await w.click('[data-tab=voice]'); await w.selectOption('#who', { index: await ev(() => [...document.getElementById('who').options].findIndex((o) => o.value.startsWith('windows|'))) });
     await seek(0); await w.fill('#say', 'こんにちは'); await w.press('#say', 'Enter'); await w.fill('#say', '二つめのセリフです'); await w.press('#say', 'Enter');
     await w.waitForFunction(() => __cmc.app.project.clips.filter((c) => c.type === 'voice').length === 2, null, { timeout: 30000 });
     let l = (await clips()).filter((c) => c.type === 'voice'); assert.equal(l[1].start, l[0].start + l[0].dur); assert.equal(await ev(() => __cmc.player.frame), l[1].start + l[1].dur); ok('セリフを続けて入れる（Windows の声）');
@@ -84,7 +84,7 @@ try {
     if (await ev(() => [...document.getElementById('who').options].some((o) => /^start\|voicevox|^voicevox/.test(o.value)))) {
       if (await ev(() => [...document.getElementById('who').options].some((o) => o.value === 'start|voicevox'))) await w.selectOption('#who', 'start|voicevox');
       await w.waitForFunction(() => document.getElementById('who').value.startsWith('voicevox|') && !document.getElementById('who').disabled, null, { timeout: 60000 });
-      await w.focus('body'); await w.click('[data-act=script]'); await w.fill('#tx', 'ずんだもん：台本から入れたのだ。\n四国めたん「長い字幕は、画面の幅に合わせて自動で折り返します。改行を入れなくても読みやすくなりますよ。」\n名前がなければ前の人です。'); await w.click('#ok');
+      await w.focus('body'); await w.click('[data-tab=voice]'); await w.click('[data-act=script]'); await w.fill('#tx', 'ずんだもん：台本から入れたのだ。\n四国めたん「長い字幕は、画面の幅に合わせて自動で折り返します。改行を入れなくても読みやすくなりますよ。」\n名前がなければ前の人です。'); await w.click('#ok');
       await w.waitForFunction(() => !document.getElementById('dlg').open, null, { timeout: 60000 });
       l = (await clips()).filter((c) => c.voice?.engine === 'voicevox'); assert.deepEqual(l.map((c) => c.who), ['ずんだもん', '四国めたん', '四国めたん']); assert.notEqual(l[0].stroke, l[1].stroke); ok('台本から VOICEVOX のセリフを入れる');
       await ev((id) => __cmc.app.select([id]), l[0].id); await w.locator('input[data-opt=v-speed]').fill('1.5');
@@ -99,7 +99,7 @@ try {
   }
 
   if (!only || only === 'font') {
-    await w.click('[data-act=addText]'); await w.waitForTimeout(100); await w.keyboard.type('フォント'); await w.keyboard.press('Control+Enter');
+    await w.click('#addBtn'); await w.click('[data-act=addText]'); await w.waitForTimeout(100); await w.keyboard.type('フォント'); await w.keyboard.press('Control+Enter');
     await ev(() => __cmc.act('fonts')); await w.waitForSelector('.font', { timeout: 30000 }); await w.waitForSelector('.fsample.ready', { timeout: 30000 }); await w.waitForTimeout(1500); await shot('font');
     await w.fill('#fq', 'dela gothic'); await w.click('#fl .font button'); await w.waitForFunction(() => __cmc.app.project.clips.at(-1).font === 'Dela Gothic One', null, { timeout: 60000 }); ok('Google Fonts からダウンロードして、そのまま使う');
     // BOOTH の画面を開き、そこで落とした zip が入ることを、手元のサーバーのファイルで確かめる

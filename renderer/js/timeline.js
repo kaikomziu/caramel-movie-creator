@@ -71,6 +71,7 @@ export class Timeline {
   beatStep() { const p = this.app.project, b = beatOf(p), px = (60 / b.bpm) * p.fps * this.ppf; return [0.25, 0.5, 1, b.per, b.per * 4, b.per * 16, b.per * 64].find((s) => s * px >= (s < 1 ? 26 : 12)) || b.per * 256; }
   // 切れ目・再生位置・先頭・拍に吸い付く
   snap(f, ignore, dur = 0) {
+    if (this.app.snap === false) return f;
     const pts = [0, this.app.frame];
     for (const c of this.app.project.clips) if (!ignore.includes(c.id)) pts.push(c.start, endOf(c));
     if (this.app.project.beat?.snap) for (const q of dur ? [f, f + dur] : [f]) pts.push(nearBeat(this.app.project, Math.max(0, q), this.beatStep()));
@@ -188,6 +189,9 @@ export class Timeline {
     this.box.scrollLeft = f * this.ppf - x;
     this.draw();
   }
+  // 0〜100 のつまみ。中ほどが 1 秒 = 数十 px になるように、対数で動かす
+  get level() { return (Math.log(this.ppf / 0.002) / Math.log(12000)) * 100; }
+  set level(v) { this.zoom((0.002 * 12000 ** (v / 100)) / this.ppf); }
   fit() {
     const t = totalFrames(this.app.project) || this.app.project.fps * 10;
     this.ppf = Math.min(24, (this.box.clientWidth - HEAD - 30) / t);
@@ -225,6 +229,7 @@ export class Timeline {
       cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
       cv.style.width = `${w}px`; cv.style.height = `${h}px`;
     }
+    if (this.shown !== ppf) { this.shown = ppf; const z = document.getElementById('tlZoom'); z.value = this.level; }
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     const sx = box.scrollLeft, sy = box.scrollTop;
     const X = (f) => HEAD + f * ppf - sx;
@@ -267,10 +272,12 @@ export class Timeline {
     for (let l = l0; l < l1; l++) {
       const y = RULER + l * ROW - sy, off = p.hidden.includes(l);
       g.fillStyle = off ? '#262320' : selLayers.has(l) ? '#5a4635' : '#3b3733'; g.fillRect(0, y, HEAD - 1, ROW - 1);
-      g.fillStyle = off ? '#7a7168' : '#ece6df'; g.fillText(`Layer${l + 1}`, 7, y + ROW / 2);
+      g.fillStyle = off ? '#7a7168' : '#ece6df'; g.fillText(`Layer${l + 1}`, 6, y + ROW / 2);
+      const ex = HEAD - 13, ey = y + ROW / 2 - 0.5; g.strokeStyle = off ? '#7a7168' : '#b9aea2'; g.lineWidth = 1.2; // 目の印。押すと隠れる
+      g.beginPath(); g.ellipse(ex, ey, 6, 3.6, 0, 0, 7); g.stroke(); if (off) { g.beginPath(); g.moveTo(ex - 6, ey + 5); g.lineTo(ex + 6, ey - 5); g.stroke(); } else { g.fillStyle = '#b9aea2'; g.beginPath(); g.arc(ex, ey, 1.7, 0, 7); g.fill(); }
     }
     g.fillStyle = '#45403a'; g.fillRect(0, 0, HEAD - 1, RULER - 1);
-    g.fillStyle = '#ece6df'; g.textAlign = 'center'; g.fillText('Root', HEAD / 2, RULER / 2); g.textAlign = 'left';
+    g.fillStyle = '#ece6df'; g.textAlign = 'center'; g.fillText('レイヤー', HEAD / 2, RULER / 2); g.textAlign = 'left';
   }
 
   clip(c, x, y, vw, vh) {
@@ -280,7 +287,7 @@ export class Timeline {
     const [bg, fg] = COLORS[kindOf(app.project, c)];
     g.save();
     g.globalAlpha = app.project.hidden.includes(c.layer) ? 0.4 : 1;
-    g.beginPath(); g.rect(x, y, w, ROW - 1); g.clip();
+    g.beginPath(); g.roundRect(x, y, w, ROW - 1, Math.min(4, w / 3)); g.clip();
     g.fillStyle = bg; g.fillRect(x, y, w, ROW - 1);
     const pk = m && app.peaks.get(m.id);
     if (pk?.length) { // 波形
@@ -315,7 +322,7 @@ export class Timeline {
       g.beginPath(); g.moveTo(kx, ky - r); g.lineTo(kx + r, ky); g.lineTo(kx, ky + r); g.lineTo(kx - r, ky); g.fill();
     }
     g.strokeStyle = sel ? '#fff1dc' : fg; g.lineWidth = sel ? 2 : 1;
-    const o = g.lineWidth / 2; g.strokeRect(x + o, y + o, Math.max(0.5, w - 2 * o), ROW - 1 - 2 * o);
+    const o = g.lineWidth / 2; g.beginPath(); g.roundRect(x + o, y + o, Math.max(0.5, w - 2 * o), ROW - 1 - 2 * o, Math.min(4, w / 3)); g.stroke();
     g.restore();
   }
 }

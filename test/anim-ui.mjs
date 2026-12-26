@@ -20,14 +20,14 @@ const ok = (m) => console.log('OK', m);
 try {
   const w = await e.firstWindow();
   w.on('pageerror', (x) => errors.push(x.message)); w.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-  await w.waitForSelector('.file');
+  await w.waitForSelector('.file'); await w.evaluate(() => __cmc.props.pick('all'));
   const ev = (f, a) => w.evaluate(f, a);
   const seek = (f) => ev((n) => __cmc.player.seek(n), f);
   const sel = () => ev(() => structuredClone(__cmc.app.project.clips.find((c) => c.id === __cmc.app.selection[0])));
   await w.dblclick('.file:has-text("motion.mp4")'); await w.waitForFunction(() => __cmc.app.project.clips.length === 1);
 
   // テキストを足して文字を打つ
-  await w.click('[data-act=addText]'); await w.waitForSelector('textarea'); await w.waitForTimeout(100);
+  await w.click('#addBtn'); await w.click('[data-act=addText]'); await w.waitForSelector('textarea'); await w.waitForTimeout(100);
   await w.keyboard.type('CMC'); await w.keyboard.press('Control+Enter');
   let c = await sel(); assert.deepEqual([c.type, c.text, c.layer], ['text', 'CMC', 1]); ok('T / ボタンでテキストを追加して入力');
   // 入力中に声やフォントの一覧が届いても、欄を作り直さない。出たら新しい一覧になる
@@ -66,7 +66,7 @@ try {
   // 動き・図形・切り替え
   await w.click('[data-tab=motion]'); await w.click('[data-motion=type]'); await w.click('[data-motion=float]');
   c = await sel(); assert.ok(c.keys.reveal && c.keys.y); ok('動きのひな形');
-  await w.click('#addShape'); await w.click('#ctx button:has-text("星")');
+  await w.click('#addBtn'); await w.click('#addShape'); await w.click('#ctx button:has-text("星")');
   c = await sel(); assert.equal(c.shape, 'star'); ok('図形を追加');
   await w.click('[data-tab=trans]'); await w.selectOption('#tin', 'zoom'); c = await sel(); assert.deepEqual(c.tin, { type: 'zoom', dur: 15 }); ok('切り替えを選ぶ');
   await w.click('[data-tab=ease]');

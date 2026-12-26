@@ -23,7 +23,7 @@ export class Handles {
     const { app } = this, c = app.project.clips.find((q) => q.id === k.id), pts = k.pts || [];
     const box = [0, 1].flatMap((i) => { const v = pts.map((q) => q[i]); return [Math.min(...v), Math.max(...v)]; });
     if (!ok || !c || pts.length < 2 || Math.hypot(box[1] - box[0], box[3] - box[2]) < 5) { app.rollback(); app.say('線を引くのをやめました'); return; }
-    this.shape(c, pts); app.commit(); app.say('線を引きました。「動き」タブの「線が描かれる」で、伸びていくようにできます');
+    this.shape(c, pts); app.commit(); app.say('線を引きました。左の「動き」にある「線が描かれる」で、伸びていくようにできます');
   }
   shape(c, pts) {
     const { project: p } = this.app, a = pts[0], z = pts.at(-1), keys = { ...c.keys }; for (const id of ['x', 'y', 'scale', 'rotation', 'w', 'h']) delete keys[id]; c.keys = keys; c.scale = 100; c.flipH = c.flipV = false;
