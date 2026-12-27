@@ -46,7 +46,7 @@ export function addText(p, start, layer = 0) {
   return place(p, { type: 'text', text: 'テキスト', font: 'Yu Gothic UI', bold: true, color: '#ffffff', stroke: '#000000', strokeW: 6, align: 'center', size: Math.round(p.height / 10) }, p.fps * 3, start, layer);
 }
 // セリフ。素材（読み上げた音声）と字幕を 1 つのクリップで持つ。同じ話し手の前のセリフがあれば、見た目と声の設定を引き継ぐ
-export const VOICE_STYLE = ['font', 'bold', 'italic', 'color', 'stroke', 'strokeW', 'bg', 'align', 'size', 'spacing', 'line', 'wrap', 'x', 'y', 'scale', 'rotation', 'opacity', 'volume', 'sub', 'shadow', 'shadowColor', 'shadowD', 'shadowB', 'glow', 'blend', 'cam', 'ain', 'aout', 'aloop', 'cin', 'cout', 'cloop'];
+export const VOICE_STYLE = ['font', 'bold', 'italic', 'color', 'stroke', 'strokeW', 'bg', 'align', 'size', 'spacing', 'line', 'wrap', 'x', 'y', 'scale', 'rotation', 'anX', 'anY', 'opacity', 'volume', 'sub', 'shadow', 'shadowColor', 'shadowD', 'shadowB', 'glow', 'blend', 'cam', 'ain', 'aout', 'aloop', 'cin', 'cout', 'cloop'];
 export function addVoice(p, media, v, start, layer = 0) {
   const before = p.clips.filter((c) => c.type === 'voice' && c.who === v.who).sort((a, b) => b.start - a.start);
   const from = before.find((c) => c.start <= start) || before[0];

@@ -1,6 +1,7 @@
 // 髪揺れ・なびき。根元から毛先へ引いた線に沿って、絵を曲げる。線の根元は動かず、毛先ほど大きく動く
 // clip.sway = [{ pts: 絵の幅と高さを 1 とした点（根元が先頭）, kind, w: 曲げる幅（絵の高さに対する %）, amp: 毛先の角度, hz: 速さ, lag: 毛先の遅れ, fol: 動きについてくる強さ（%）, by: 拍に合わせるときの間隔, on: PSD のレイヤー }]
 // 書き換えるときは必ず新しいオブジェクトにする。揺れは時刻とキーフレームだけで決まる（プレビューと書き出しで同じ絵にするため）
+import { anchorOf, shiftOf } from './anchor.js';
 import { valueAt } from './anim.js';
 import { nudge, nudges } from './clipanim.js';
 import { beatOf } from './beat.js';
@@ -32,13 +33,13 @@ export function curveOf(pts, w, h, n = N) {
 function curve(o, w, h) { let c = curves.get(o.pts); if (!c || c.w !== w || c.h !== h) { c = Object.assign(curveOf(o.pts, w, h), { w, h }); curves.set(o.pts, c); } return c; }
 
 // クリップの中心からの場所 → 画面、の変形（グループの動きも入れる）。[a, b, c, d, e, f]
-function spot(p, c, groups, f) {
-  const one = (k, t) => {
-    const v = (id) => valueAt(k, id, t), n = nudge(p, k, t), s = (v('scale') / 100) * n.scale, r = ((v('rotation') + n.rot) * Math.PI) / 180, cs = Math.cos(r), sn = Math.sin(r), sx = s * n.sx * (k.flipH ? -1 : 1), sy = s * n.sy * (k.flipV ? -1 : 1);
-    return [cs * sx, sn * sx, -sn * sy, cs * sy, v('x') + n.x + (k.px || 0), v('y') + n.y + (k.py || 0)];
+function spot(p, c, groups, f, w, h) {
+  const one = (k, t, w, h) => {
+    const v = (id) => valueAt(k, id, t), n = nudge(p, k, t), s = (v('scale') / 100) * n.scale, r = ((v('rotation') + n.rot) * Math.PI) / 180, cs = Math.cos(r), sn = Math.sin(r), sx = s * n.sx * (k.flipH ? -1 : 1), sy = s * n.sy * (k.flipV ? -1 : 1), [ax, ay] = shiftOf(k, anchorOf(k, t, w, h), s * n.sx, s * n.sy, r);
+    return [cs * sx, sn * sx, -sn * sy, cs * sy, v('x') + n.x + (k.px || 0) + ax, v('y') + n.y + (k.py || 0) + ay];
   };
-  let m = one(c, f - c.start);
-  for (const g of groups) { const o = one(g, f - g.start), x = m[4] - g.px, y = m[5] - g.py; m = [o[0] * m[0] + o[2] * m[1], o[1] * m[0] + o[3] * m[1], o[0] * m[2] + o[2] * m[3], o[1] * m[2] + o[3] * m[3], o[0] * x + o[2] * y + o[4], o[1] * x + o[3] * y + o[5]]; }
+  let m = one(c, f - c.start, w, h);
+  for (const g of groups) { const o = one(g, f - g.start, g.pw, g.ph), x = m[4] - g.px, y = m[5] - g.py; m = [o[0] * m[0] + o[2] * m[1], o[1] * m[0] + o[3] * m[1], o[0] * m[2] + o[2] * m[3], o[1] * m[2] + o[3] * m[3], o[0] * x + o[2] * y + o[4], o[1] * x + o[3] * y + o[5]]; }
   return m;
 }
 const RATE = 60, BACK = 150; // 2.5 秒前から数える。それより前の動きは、もう収まっている
@@ -62,12 +63,12 @@ export function swaysAt(p, c, t, w, h, unit = 1) {
   if (!c.sway?.length) return null;
   const power = valueAt(c, 'swA', t) / 100, wind = valueAt(c, 'swW', t) / 100, f = c.start + t, sec = f / p.fps; if (!power && !wind) return null;
   const groups = []; for (let k = c; k.parent;) { const g = p.clips.find((q) => q.type === 'group' && q.gid === k.parent && q.start <= f && q.start + q.dur > f); if (!g || groups.includes(g)) break; groups.push(g); k = g; }
-  const live = [c, ...groups].some((k) => nudges(k) || ['x', 'y', 'scale', 'rotation'].some((id) => k.keys?.[id]?.length > 1)); let track;
-  const now = spot(p, c, groups, f), det = now[0] * now[3] - now[1] * now[2] < 0 ? -1 : 1;
+  const live = [c, ...groups].some((k) => nudges(k) || ['x', 'y', 'scale', 'rotation', 'anX', 'anY'].some((id) => k.keys?.[id]?.length > 1)); let track;
+  const now = spot(p, c, groups, f, w * unit, h * unit), det = now[0] * now[3] - now[1] * now[2] < 0 ? -1 : 1;
   return c.sway.map((o, i) => {
     const A = curve(o, w, h), tip = A[N], root = A[0], loc = ([x, y]) => [(x - w / 2) * unit, (y - h / 2) * unit];
     let follow = null;
-    if (live && power && o.fol) { track ||= Array.from({ length: BACK + 1 }, (_, k) => spot(p, c, groups, f - ((BACK - k) / RATE) * p.fps)); follow = chase(track, loc(root), loc(tip), o.lag); }
+    if (live && power && o.fol) { track ||= Array.from({ length: BACK + 1 }, (_, k) => spot(p, c, groups, f - ((BACK - k) / RATE) * p.fps, w * unit, h * unit)); follow = chase(track, loc(root), loc(tip), o.lag); }
     // 風は、画面の右（マイナスは左）へ流す
     const [a, b] = loc(root), [d, e] = loc(tip), dx = now[0] * (d - a) + now[2] * (e - b), dy = now[1] * (d - a) + now[3] * (e - b), blow = (-dy / (Math.hypot(dx, dy) || 1)) * wind * det;
     const B = beatOf(p), turns = o.by ? ((sec - B.at) * B.bpm) / 60 / Number(o.by) : sec * o.hz + i * 0.17, amp = (o.amp * Math.PI) / 180;

@@ -1,7 +1,8 @@
 // タイムラインの受け渡し（FCPXML）の読み書き。DaVinci Resolve などが読める（画面には触らない）
 import { mediaOf, kindOf, endOf, totalFrames } from './model.js';
 import { valueAt, srcTime, EASES } from './anim.js';
-import { pointsOf, straight, lost, noteLost, noteSound } from './items.js';
+import { baked } from './anchor.js';
+import { pointsOf, plainSize, straight, lost, noteLost, noteSound } from './items.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, '');
 const urlOf = (f) => `file:///${f.replace(/\\/g, '/').split('/').map((s, i) => (i === 0 && /^[a-z]:$/i.test(s) ? s : encodeURIComponent(s))).join('/')}`;
@@ -9,7 +10,7 @@ const rgba = (c) => `${[1, 3, 5].map((i) => +(parseInt(String(c || '#ffffff').sl
 const db = (v) => (v <= 0 ? '-96dB' : `${+(20 * Math.log10(v / 100)).toFixed(2)}dB`);
 const TITLE = '.../Titles.localized/Bumper:Opener.localized/Basic Title.localized/Basic Title.moti';
 
-export function toFcpxml(p, name = 'CMC') {
+export function toFcpxml(p, name = 'CMC', sizeOf = plainSize(p)) {
   const L = lost(), fps = p.fps, T = (n) => (n ? `${Math.round(n)}/${fps}s` : '0s'), total = totalFrames(p), res = [], assets = new Map();
   const format = (id, w, h, rate) => `<format id="${id}"${rate ? ` frameDuration="${rate}"` : ''} width="${w}" height="${h}" colorSpace="1-1-1 (Rec. 709)"/>`;
   res.push(format('r1', p.width, p.height, `1/${fps}s`)); let title = false;
@@ -39,7 +40,7 @@ export function toFcpxml(p, name = 'CMC') {
     const { c } = o, from = inside(o); let s = '';
     if ((o.kind === 'video' || o.kind === 'audio') && Math.abs(mean(c) - 1) > 1e-6) { const n = Math.round((o.m.duration * fps) / mean(c)); s += `<timeMap><timept time="0s" value="0s" interp="linear"/><timept time="${T(n)}" value="${T(o.m.duration * fps)}" interp="linear"/></timeMap>`; }
     if (o.kind !== 'audio') {
-      const pts = pointsOf(c, ['x', 'y', 'scale', 'rotation', 'opacity'], valueAt, straight);
+      const [read, fine] = baked(c, sizeOf), pts = pointsOf(c, ['x', 'y', 'scale', 'rotation', 'opacity'], read, straight, fine);
       const val = { position: (q) => `${+((q.x * 100) / p.height).toFixed(4)} ${+((-q.y * 100) / p.height).toFixed(4)}`, scale: (q) => `${+(q.scale / 100).toFixed(5)} ${+(q.scale / 100).toFixed(5)}`, rotation: (q) => String(+(-q.rotation).toFixed(3)) || '0', amount: (q) => String(+(q.opacity / 100).toFixed(4)) };
       const anim = (id) => (new Set(pts.map(([, q]) => val[id](q))).size > 1 ? `<param name="${id}"><keyframeAnimation>${pts.map(([t, q]) => `<keyframe time="${T(from + t)}" value="${val[id](q)}"/>`).join('')}</keyframeAnimation></param>` : '');
       const at = pts[0][1], tr = ['position', 'scale', 'rotation'], moved = at.x || at.y || at.scale !== 100 || at.rotation || tr.some(anim);

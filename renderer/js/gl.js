@@ -115,6 +115,8 @@ export function effect(img, o) {
 export const mul = (a, b) => [0, 1, 2].flatMap((r) => [0, 1, 2].map((c) => a[r * 3] * b[c] + a[r * 3 + 1] * b[c + 3] + a[r * 3 + 2] * b[c + 6]));
 export const from2d = (t) => [t.a, t.c, t.e, t.b, t.d, t.f, 0, 0, 1];
 export const apply = (m, x, y) => { const w = m[6] * x + m[7] * y + m[8]; return [(m[0] * x + m[1] * y + m[2]) / w, (m[3] * x + m[4] * y + m[5]) / w, w]; };
+// 逆の行列（割り算を省いているので、apply で使うときだけ正しい）
+export const undo = ([a, b, c, d, e, f, g, h, i]) => [e * i - f * h, c * h - b * i, b * f - c * e, f * g - d * i, a * i - c * g, c * d - a * f, d * h - e * g, b * g - a * h, a * e - b * d];
 // 立体の回転。d: 見る人までの距離（0 = 遠近なし）  r: 回転の軸の奥行き（箱を回すとき）
 export function turn(rx, ry, d, r = 0) {
   const a = (rx * Math.PI) / 180, b = (ry * Math.PI) / 180, cx = Math.cos(a), sx = Math.sin(a), cy = Math.cos(b), sy = Math.sin(b), k = d ? 1 / d : 0;

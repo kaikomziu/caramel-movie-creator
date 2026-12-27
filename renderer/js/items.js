@@ -39,9 +39,12 @@ export function placeItems(p, items, found, at = 0) {
   }
   return made;
 }
+// 画面に触れないところで使う、拡大率 100% のときの大きさ（文字の大きさは測れないので、compositor.js の sizeOf を渡す）
+export const plainSize = (p) => (c) => { const m = M.mediaOf(p, c); if (!m?.width || c.type) return { w: c.w || 0, h: c.h || 0 }; const s = Math.min(p.width / m.width, p.height / m.height); return { w: m.width * s, h: m.height * s }; };
 // 動きのある項目を、直線でつなげる点に直す。直線でない緩急は細かく分ける
-export function pointsOf(c, ids, valueAt, linear) {
-  const ts = new Set([0, c.dur - 1]);
+// fine: 直線でつなぐと形が変わる動き（真ん中でないところを軸にした回転など）。2 コマごとに分ける
+export function pointsOf(c, ids, valueAt, linear, fine) {
+  const ts = new Set([0, c.dur - 1]); if (fine) for (let t = 0; t < c.dur; t += 2) ts.add(t);
   for (const id of ids) {
     const l = c.keys?.[id] || []; if (l.length < 2 && !c.rep?.[id]) continue;
     if (c.rep?.[id]) for (let t = 0; t < c.dur; t += 4) ts.add(t);

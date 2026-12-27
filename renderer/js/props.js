@@ -1,7 +1,8 @@
 // 右下の設定パネルと、「動き」「切り替え」「緩急」のタブ
 import * as M from './model.js';
 import * as A from './anim.js';
-import { BLENDS } from './compositor.js';
+import { BLENDS, centerOf } from './compositor.js';
+import { SPOTS, hasAnchor, setAnchor, hold } from './anchor.js';
 import { openFontPick } from './fontpick.js';
 import * as T from './textanim.js';
 import * as C from './clipanim.js';
@@ -41,7 +42,7 @@ const SECTIONS = [
   ['コマ描き', ['draw'], [['button', 'drawCels', '描く・コマを直す'], ['checks', '', '', [['drOnce', 'くり返さず、最後のコマで止める']]], ['note', '', 'プレビューのダブルクリックでも描けます']]],
   ['髪揺れ・なびき', SWAY_KINDS, [['sway'], 'swA', 'swW', ['note', '', '強さと風は、◆ で途中から変えられます']]],
   ['登場・退場のアニメ', VIS, [['tanim', 'cin', '登場'], ['tanim', 'cout', '退場'], ['tanim', 'cloop', 'ずっと']]],
-  ['位置と大きさ', VIS, ['x', 'y', 'scale', 'rotation', 'opacity', ['checks', '', '', [['flipH', '左右反転'], ['flipV', '上下反転']]], ['select', 'blend', '重ね方', BLENDS]]],
+  ['位置と大きさ', VIS, ['x', 'y', 'scale', 'rotation', ['anchor', 'anchor', 'アンカー', { a: 'アンカーポイント 回転と拡大の中心 支点 回転軸 ピボット' }], 'anX', 'anY', 'opacity', ['checks', '', '', [['flipH', '左右反転'], ['flipV', '上下反転']]], ['select', 'blend', '重ね方', BLENDS]]],
   ['立体と変形', VIS, [['preset', 'solid', 'ひな形'], 'rx', 'ry', 'persp', ['button', 'bend', '四隅をプレビューで動かす'], ['note', '', '角を Ctrl+ドラッグでも変形できます'], 'qx0', 'qy0', 'qx1', 'qy1', 'qx2', 'qy2', 'qx3', 'qy3']],
   ['動く効果', [...VIS, 'adjust'], [['preset', 'fx', 'ひな形'], 'fxGl', 'fxRgb', 'fxWave', 'fxWaveL', 'fxWaveS', 'fxVhs', 'fxZoom', 'fxSpin', 'fxDir', 'fxDirA', 'fxTwist', 'fxBulge', 'fxNoise', 'fxVig']],
   ['線のぷるぷる', BOIL_KINDS, [['checks', '', '', [['boil', '手描きの線のように揺らす']]], 'blA', 'blF', ['plain', 'blN', '切り替え (コマ)', [1, 60, 1, stepOf]], ['note', '', '「切り替え」のコマ数ごとに形が変わります。小さいほど、せわしなく揺れます。元の画像ファイルは変わりません']]],
@@ -189,6 +190,19 @@ export class Props {
     this.update();
   }
 
+  // 1 つの項目を変える。アンカーを変えるときは、絵の場所が動かないようにする
+  put(c, id, v) { if (id === 'anX' || id === 'anY') setAnchor(c, this.time(c), { [id]: v }, this.center); else A.setValue(c, id, this.time(c), v); }
+  center = (c, t) => centerOf(this.app.project, c, t);
+  anchorRow(label) {
+    const { app } = this, r = el('div', 'prop other anchor'), grid = el('span', 'spots'), go = el('button', '', 'プレビューで動かす'); go.type = 'button'; go.dataset.run = 'anchor'; go.title = '回転と拡大の中心を、プレビューの上でドラッグして決める（Y）';
+    const one = SPOTS.map(([x, y, name]) => {
+      const b = el('button'); b.type = 'button'; b.title = `アンカーを${name}に`; b.setAttribute('aria-label', b.title); b.dataset.spot = `${x},${y}`;
+      b.onclick = () => { b.blur(); this.change((c) => setAnchor(c, this.time(c), { anX: x, anY: y }, this.center), true); }; grid.append(b); return [b, x, y];
+    });
+    go.onclick = () => { go.blur(); app.run('anchor'); }; const box = el('span', 'opt'); box.append(grid, go); r.append(el('span', '', label), box);
+    this.rows.push((c) => { const t = this.time(c), x = A.valueAt(c, 'anX', t), y = A.valueAt(c, 'anY', t), on = !!app.handles?.spot; for (const [b, i, j] of one) { const hit = Math.abs(x - i) < 0.05 && Math.abs(y - j) < 0.05; b.classList.toggle('on', hit); b.setAttribute('aria-pressed', hit); } go.classList.toggle('on', on); go.setAttribute('aria-pressed', on); });
+    return r;
+  }
   change(fn, done) { this.app.begin(); for (const c of this.list()) fn(c); if (done) this.app.commit(); else this.app.live(); }
 
   numRow(id, name0) {
@@ -201,12 +215,13 @@ export class Props {
     Object.assign(r, { min: lo, max: hi, step }); Object.assign(n, { min, max, step });
     for (const i of [r, n]) {
       i.dataset.prop = id; i.setAttribute('aria-label', label);
-      i.oninput = () => { if (i.value === '') return; this.active = id; const v = Number(i.value); (i === r ? n : r).value = v; this.change((c) => A.setValue(c, id, this.time(c), v)); };
+      i.oninput = () => { if (i.value === '') return; this.active = id; const v = Number(i.value); (i === r ? n : r).value = v; this.change((c) => this.put(c, id, v)); };
       i.onchange = () => app.commit();
       i.onfocus = () => { this.active = id; this.graph.draw(); };
     }
     name.title = 'ダブルクリックで元の値に戻す';
-    name.ondblclick = () => this.change((c) => { if (c.keys?.[id]) { c.keys = { ...c.keys }; delete c.keys[id]; } c[id] = def; }, true);
+    const reset = (c) => { if (c.keys?.[id]) { c.keys = { ...c.keys }; delete c.keys[id]; } c[id] = def; };
+    name.ondblclick = () => this.change((c) => (id === 'anX' || id === 'anY' ? hold(c, this.time(c), this.center, () => reset(c)) : reset(c)), true);
     const btn = (t, title, fn) => { const b = el('button', '', t); b.title = title; b.tabIndex = -1; b.onclick = () => { this.active = id; fn(this.list()[0]); this.graph.draw(); }; k.append(b); return b; };
     const go = (c, dir) => { const ts = (c.keys?.[id] || []).map((q) => q.t + c.start).filter((f) => f >= c.start && f < M.endOf(c)); const f = dir < 0 ? ts.filter((x) => x < app.frame).pop() : ts.find((x) => x > app.frame); if (f !== undefined) app.seek(f); };
     const prev = btn('‹', '前のキーフレームへ', (c) => go(c, -1));
@@ -263,6 +278,7 @@ export class Props {
   otherRow([type, id, label, opt]) {
     if (type === 'num') return this.numRow(id, label);
     if (type === 'tanim') return this.textRow(id, label);
+    if (type === 'anchor') return this.anchorRow(label);
     if (type === 'face') { const psd = () => this.list().filter((c) => M.mediaOf(this.app.project, c)?.psd), b = new FaceBox(this.app, psd); this.rows.push(() => { const c = psd()[0]; if (c) b.draw(c); }); return b.el; }
     if (type === 'pics') { const one = () => this.list().find((c) => c.type === 'flip'), b = new FlipBox(this.app, one); this.rows.push(() => { const c = one(); if (c) b.draw(c); }); return b.el; }
     if (type === 'sway') { const one = () => this.list().find((c) => SWAY_KINDS.includes(M.kindOf(this.app.project, c))), b = new SwayBox(this.app, one); this.rows.push(() => { const c = one(); if (c) b.draw(c); }); return b.el; }
@@ -299,7 +315,7 @@ export class Props {
     const set = (v, done = true) => this.change((c) => { c[id] = v; }, done);
     if (type === 'checks') {
       const r = el('div', 'prop checks');
-      for (const [k, t] of opt) { const l = el('label'), i = el('input'); i.type = 'checkbox'; i.dataset.opt = k; i.onchange = () => { this.change((c) => { c[k] = i.checked; }, true); i.blur(); }; l.append(i, t); r.append(l); this.rows.push((c) => { i.checked = !!c[k]; }); }
+      for (const [k, t] of opt) { const l = el('label'), i = el('input'); i.type = 'checkbox'; i.dataset.opt = k; i.onchange = () => { this.change((c) => { const set = () => { c[k] = i.checked; }; if (/^flip[HV]$/.test(k) && hasAnchor(c)) hold(c, this.time(c), this.center, set); else set(); }, true); i.blur(); }; l.append(i, t); r.append(l); this.rows.push((c) => { i.checked = !!c[k]; }); }
       return r;
     }
     if (type === 'button') { const b = el('button', 'wide', label); b.dataset.run = id; b.onclick = () => app.run(id); const d = el('div', 'prop btnrow'); d.append(b); return d; }

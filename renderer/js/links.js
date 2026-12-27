@@ -4,7 +4,7 @@ import { toSrt, fromSrt, subsOf } from './srt.js';
 import { toAviutl, fromAviutl } from './aviutl.js';
 import { toFcpxml, fromFcpxml } from './fcpxml.js';
 import { placeItems, fitFps } from './items.js';
-import { linesOf } from './compositor.js';
+import { linesOf, sizeOf } from './compositor.js';
 import { show, dlg } from './dialogs.js';
 import { makeTools } from './ai.js';
 
@@ -26,7 +26,7 @@ export function initLinks(h) {
     app.pause(); const p = app.project;
     if (kind === 'srt' ? !subsOf(p).length : !p.clips.length) return say(kind === 'srt' ? '書き出す字幕がありません' : 'タイムラインに何もありません', true);
     const file = await cmc.call('link:where', kind, h.nameOf()); if (!file) return;
-    const r = kind === 'srt' ? { text: toSrt(p), lost: [], count: subsOf(p).length } : kind === 'aviutl' ? toAviutl(p, { project: /\.aup2$/i.test(file), linesOf }) : toFcpxml(p, h.nameOf());
+    const r = kind === 'srt' ? { text: toSrt(p), lost: [], count: subsOf(p).length } : kind === 'aviutl' ? toAviutl(p, { project: /\.aup2$/i.test(file), linesOf, sizeOf: (c, t) => sizeOf(p, c, t) }) : toFcpxml(p, h.nameOf(), (c, t) => sizeOf(p, c, t));
     await cmc.call('link:write', file, r.text); say(`${base(file)} に書き出しました`);
     if (kind === 'srt') return;
     show(`<h2>${NAMES[kind]} に書き出しました</h2><div class="body"><p id="tx" style="margin-top:0"></p><div id="ls"></div></div><div class="btns"><button id="rv">フォルダを開く</button><button class="primary" data-close>閉じる</button></div>`);

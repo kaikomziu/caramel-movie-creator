@@ -11,6 +11,7 @@ import { picOf } from './flip.js';
 import { celAt, celImage } from './cels.js';
 import { swaysAt, bend } from './sway.js';
 import { boilAt, BOIL_KINDS } from './boil.js';
+import { hasAnchor, anchorOf, shiftOf, markOf } from './anchor.js';
 import { warp, shiver, effect, luma, mul, from2d, turn, toQuad, apply } from './gl.js';
 import { animated, textMove, spans, rank } from './textanim.js';
 
@@ -178,17 +179,35 @@ export function sizeOf(p, c, t) {
 }
 // 画面上の枠（つかんで動かす表示用）
 export function boxOf(p, c, t) {
-  const s = sizeOf(p, c, t), n = nudge(p, c, t), k = (valueAt(c, 'scale', t) / 100) * n.scale;
-  return { x: p.width / 2 + valueAt(c, 'x', t) + n.x + (c.px || 0), y: p.height / 2 + valueAt(c, 'y', t) + n.y + (c.py || 0), w: s.w * k * n.sx, h: s.h * k * n.sy, rot: ((valueAt(c, 'rotation', t) + n.rot) * Math.PI) / 180 };
+  const s = sizeOf(p, c, t), n = nudge(p, c, t), k = (valueAt(c, 'scale', t) / 100) * n.scale, rot = ((valueAt(c, 'rotation', t) + n.rot) * Math.PI) / 180, [ax, ay] = shiftOf(c, anchorOf(c, t, s.w, s.h), k * n.sx, k * n.sy, rot);
+  return { x: p.width / 2 + valueAt(c, 'x', t) + n.x + (c.px || 0) + ax, y: p.height / 2 + valueAt(c, 'y', t) + n.y + (c.py || 0) + ay, w: s.w * k * n.sx, h: s.h * k * n.sy, rot };
+}
+// アンカーポイントの、画面での場所。rest は、自動のゆれなどを入れない場所
+export function pivotOf(p, c, t, rest) {
+  const s = sizeOf(p, c, t), n = rest ? { x: 0, y: 0 } : nudge(p, c, t), [ax, ay] = markOf(c, anchorOf(c, t, s.w, s.h));
+  return [p.width / 2 + valueAt(c, 'x', t) + n.x + (c.px || 0) + ax, p.height / 2 + valueAt(c, 'y', t) + n.y + (c.py || 0) + ay];
+}
+// アンカーを動かしても絵がずれないように合わせる、絵の真ん中の場所（自動のゆれや登場のアニメは入れない）
+export function centerOf(p, c, t) {
+  const s = sizeOf(p, c, t), a = anchorOf(c, t, s.w, s.h), k = valueAt(c, 'scale', t) / 100, rot = (valueAt(c, 'rotation', t) * Math.PI) / 180, [ax, ay] = shiftOf(c, a, k, k, rot), m = spinOf(p, c, t, s.w, s.h, k);
+  const [x, y] = m ? apply(m, 0, 0) : [0, 0], X = x * k * (c.flipH ? -1 : 1), Y = y * k * (c.flipV ? -1 : 1), cs = Math.cos(rot), sn = Math.sin(rot);
+  return [valueAt(c, 'x', t) + ax + X * cs - Y * sn, valueAt(c, 'y', t) + ay + X * sn + Y * cs];
 }
 
 // ---- 立体の回転と四隅の変形。クリップの中心を原点とした、拡大前の座標での 3x3 の行列。いらなければ null
 const QUAD = ['qx0', 'qy0', 'qx1', 'qy1', 'qx2', 'qy2', 'qx3', 'qy3'];
+// 立体の回転だけ。アンカーポイントを軸にする（箱を回す切り替えの間は、画面の真ん中）
+export function spinOf(p, c, t, w, h, k, n, d) {
+  const v = (id) => valueAt(c, id, t), rx = v('rx') + (n?.rx || 0) + (d?.rx || 0), ry = v('ry') + (n?.ry || 0) + (d?.ry || 0);
+  if (!rx && !ry) return null;
+  const far = v('persp') ? (p.height * 150) / v('persp') / Math.max(1e-4, k) : 0, m = turn(rx, ry, far, (d?.pivot || 0) / Math.max(1e-4, k)), a = d?.pivot ? null : anchorOf(c, t, w, h);
+  return a ? mul(mul([1, 0, a[0], 0, 1, a[1], 0, 0, 1], m), [1, 0, -a[0], 0, 1, -a[1], 0, 0, 1]) : m;
+}
 export function deepOf(p, c, t, w, h, k, n, d) {
-  const v = (id) => valueAt(c, id, t), rx = v('rx') + (n?.rx || 0) + (d?.rx || 0), ry = v('ry') + (n?.ry || 0) + (d?.ry || 0), q = QUAD.map((id) => v(id) / 100), bent = q.some((x) => x);
-  if (!rx && !ry && !bent) return null;
-  const far = v('persp') ? (p.height * 150) / v('persp') / Math.max(1e-4, k) : 0;
-  let m = turn(rx, ry, far, (d?.pivot || 0) / Math.max(1e-4, k));
+  const q = QUAD.map((id) => valueAt(c, id, t) / 100), bent = q.some((x) => x);
+  let m = spinOf(p, c, t, w, h, k, n, d);
+  if (!m && !bent) return null;
+  m ||= [1, 0, 0, 0, 1, 0, 0, 0, 1];
   if (bent) { const z = toQuad(w, h, [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]].map(([x, y], i) => [(x + q[i * 2]) * w, (y + q[i * 2 + 1]) * h])); if (z) m = mul(m, z); }
   return m;
 }
@@ -416,10 +435,12 @@ function drawCore(g, p, it, q, getImage, z, plain) {
   const d = transition(g, p, q, trans, kindOf(p, c) !== 'video');
   const n = nudge(p, c, t), alpha = Math.min(1, (v('opacity') / 100) * d.alpha * n.alpha * mod.a), k = (v('scale') / 100) * d.scale * n.scale * mod.s, op = plain ? 'source-over' : blendOf(c);
   if (alpha <= 0 || k <= 0 || Math.abs(n.sx * n.sy) < 1e-5) { g.restore(); return; }
+  const size = hasAnchor(c) && sizeOf(p, c, t), an = size && anchorOf(c, t, size.w, size.h), [ax, ay] = markOf(c, an);
   const place = (o) => {
-    o.translate((p.width / 2 + v('x') + d.x + n.x + mod.x + (c.px || 0)) * q, (p.height / 2 + v('y') + d.y + n.y + mod.y + (c.py || 0)) * q);
+    o.translate((p.width / 2 + v('x') + d.x + n.x + mod.x + (c.px || 0) + ax) * q, (p.height / 2 + v('y') + d.y + n.y + mod.y + (c.py || 0) + ay) * q);
     o.rotate(((v('rotation') + n.rot + mod.r) * Math.PI) / 180 + d.rot);
     o.scale(q * k * n.sx * (c.flipH ? -1 : 1), q * k * n.sy * (c.flipV ? -1 : 1));
+    if (an) o.translate(-an[0], -an[1]);
   };
   const fx = effects(c, t, q * z, (d.blur + n.blur) * q * z, n), lv = lively(p, c, t, n, d, (q * z * p.height) / 1080, q), T = g.getTransform();
   const W = g.canvas.width, H = g.canvas.height, spot = () => { g.save(); place(g); const m = g.getTransform(); g.restore(); return m; };
@@ -534,9 +555,10 @@ function pose(p, it) {
     if (type === 'zoom' && role !== 'under') s *= 0.3 + 0.7 * e;
     if (type === 'spin' && role !== 'under') { s *= e; r -= Math.PI * (1 - e); }
   }
+  if (hasAnchor(it.c)) { const z = sizeOf(p, it.c, it.t), [ax, ay] = shiftOf(it.c, anchorOf(it.c, it.t, z.w, z.h), s, s, r); x += ax; y += ay; }
   return [x, y, s, r];
 }
-const moving = (c) => c.tin || c.tout || nudges(c) || ['x', 'y', 'scale', 'rotation'].some((i) => c.keys?.[i]?.length > 1);
+const moving = (c) => c.tin || c.tout || nudges(c) || ['x', 'y', 'scale', 'rotation', 'anX', 'anY'].some((i) => c.keys?.[i]?.length > 1);
 function drawBlur(g, p, it, q, getImage, z) {
   const { c } = it, open = valueAt(c, 'mb', it.t) / 100, f = c.start + it.t;
   if (!open || !moving(c)) return false;

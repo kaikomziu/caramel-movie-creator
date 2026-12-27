@@ -2,7 +2,8 @@
 // 形式は UTF-8 の INI。フレームとレイヤーは 0 から。最後のフレームも含む
 import { mediaOf, kindOf, endOf, totalFrames } from './model.js';
 import { valueAt, srcTime, EASES } from './anim.js';
-import { pointsOf, straight, lost, noteLost, noteSound } from './items.js';
+import { baked } from './anchor.js';
+import { pointsOf, plainSize, straight, lost, noteLost, noteSound } from './items.js';
 
 const VERSION = 2011700; // 形式を確かめた AviUtl2 の版（2.1.17）
 const BLEND = { 'source-over': '通常', lighter: '加算', multiply: '乗算', screen: 'スクリーン', overlay: 'オーバーレイ', lighten: '比較(明)', darken: '比較(暗)', difference: '差分' };
@@ -11,7 +12,7 @@ const hex = (c) => String(c || '#ffffff').slice(1).toLowerCase();
 const f2 = (n) => (Math.round(n * 100) / 100 || 0).toFixed(2), f3 = (n) => (Math.round(n * 1000) / 1000 || 0).toFixed(3);
 
 // linesOf(c) は、折り返したあとの文字（行ごと）
-export function toAviutl(p, { project = true, linesOf = (c) => c.text.split('\n') } = {}) {
+export function toAviutl(p, { project = true, linesOf = (c) => c.text.split('\n'), sizeOf = plainSize(p) } = {}) {
   const L = lost(), objs = [], clips = p.clips.filter((c) => !p.hidden.includes(c.layer)).sort((a, b) => a.layer - b.layer || a.start - b.start), top = Math.max(-1, ...clips.map((c) => c.layer)) + 1;
   const extra = []; // 声の置き場所。クリップより上のレイヤーの、空いているところ
   const spare = (c) => { let i = 0; while (extra[i]?.some(([a, b]) => a < endOf(c) && b > c.start)) i++; (extra[i] ||= []).push([c.start, endOf(c)]); return top + i; };
@@ -26,7 +27,7 @@ export function toAviutl(p, { project = true, linesOf = (c) => c.text.split('\n'
     if (kind === 'shape' && !SHAPE[c.shape]) { L.add('線・手描き・矢印などの図形'); continue; }
     noteLost(L, c, ['フェード', 'ぼかし・モザイク', '光・影', '色の調整', '反転', '切り抜き・角の丸み']);
     if (c.glow || c.radius) L.add('光る・角の丸み');
-    const pts = pointsOf(c, ['x', 'y', 'scale', 'rotation', 'opacity', 'volume'], valueAt, straight), moves = pts.length > 2 || ['x', 'y', 'scale', 'rotation', 'opacity', 'volume'].some((id) => c.keys?.[id]?.length > 1);
+    const [read, fine] = baked(c, sizeOf), pts = pointsOf(c, ['x', 'y', 'scale', 'rotation', 'opacity', 'volume'], read, straight, fine), moves = pts.length > 2 || ['x', 'y', 'scale', 'rotation', 'opacity', 'volume'].some((id) => c.keys?.[id]?.length > 1);
     const tr = (id, fmt, fn = (v) => v) => { const v = pts.map(([, q]) => fmt(fn(q[id]))); return moves && new Set(v).size > 1 ? `${v.join()},直線移動,0` : v[0]; };
     const native = m?.width && kind !== 'voice' ? Math.min(p.width / m.width, p.height / m.height) : 1;
     let src;

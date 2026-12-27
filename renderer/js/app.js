@@ -93,7 +93,7 @@ const player = new Player($('screen'), () => app.view || app.project, { // view:
 });
 app.panels = new Panels();
 const timeline = new Timeline(app);
-const handles = new Handles(app);
+const handles = app.handles = new Handles(app);
 const props = new Props(app);
 const cel = handles.cel = new CelEdit(app);
 const voice = new Voice(app);
@@ -354,7 +354,7 @@ async function okToDiscard() {
 }
 function replaceProject(p, file, session) {
   clearTimeout(autoTimer); autoTimer = 0; app.session = session || M.newId();
-  player.pause(); player.reset(); proxied.clear(); handles.pen = null; handles.endHair(false); cel.stop(); app.epoch++; lighting.clear(); app.rec?.stop(false); app.tracking = false;
+  player.pause(); player.reset(); proxied.clear(); handles.pen = null; handles.endHair(false); handles.aimAnchor(false); cel.stop(); app.epoch++; lighting.clear(); app.rec?.stop(false); app.tracking = false;
   Object.assign(app, { project: p, file, selection: [], selKeys: [], undo: [], redo: [], pending: null });
   app.saved = session ? '' : content(); // 自動保存から戻したものは、まだ保存していない
   player.seek(0); layout(); refresh(); timeline.fit();
@@ -543,6 +543,7 @@ const ACT = {
   drawCels: () => { if (cel.on) return cel.stop(); const c = selected().find((k) => k.type === 'draw') || edit(() => M.addDraw(app.project, player.frame, freeTop())); if (app.project.hidden.includes(c.layer)) return say('このレイヤーは隠れています。レイヤー名を押すと出ます', true); cel.start(c.id); },
   addWave: () => { const c = edit(() => M.addWave(app.project, player.frame, freeTop())); app.select([c.id]); if (!heard(app.project).length) say('波形を置きました。動画か音楽を入れると、その音に合わせて動きます'); },
   redraw: () => { const c = selected().find((k) => k.type === 'shape' && M.isLine(k)); if (!c) return say('「線・矢印」か「手描きの線」を選んでから押してください'); if (c.start > player.frame || M.endOf(c) <= player.frame) player.seek(c.start); drawLine(c.shape, c); },
+  anchor: () => { const on = !handles.spot; if (on && !handles.sel()) return say('アンカーポイントを動かすクリップを 1 つ選んで、映っているところへ再生位置を合わせてください', true); if (on) handles.bend = false; handles.aimAnchor(on); refresh(); say(on ? 'プレビューをドラッグすると、回転と拡大の中心が動きます。端と真ん中に吸い付きます（Alt で切る）。Y か Esc で終わり' : 'アンカーポイントの移動を終わりました'); },
   bend: () => { handles.bend = !handles.bend; handles.draw(); say(handles.bend ? 'プレビューの四隅をドラッグすると変形します。もう一度押すと終わります' : '四隅の変形を終わりました'); },
   importPlace: async () => { const f = await cmc.call('media:pick'); if (f.length) await placeFiles(f, player.frame, 0); },
   palette: () => palette.show(), foldL: () => app.panels.fold('l'), foldR: () => app.panels.fold('r'), resetPanels: () => { app.panels.reset(); say('パネルの広さを元に戻しました'); },
@@ -667,7 +668,7 @@ cmc.onMenu(act);
 for (const b of document.querySelectorAll('[data-act]')) b.addEventListener('click', () => { act(b.dataset.act); b.blur(); });
 
 const KEYS = {
-  'C+k': 'palette', n: 'snap', f: 'freeze', i: 'rangeIn', o: 'rangeOut', 'S+i': 'rangeOff', l: 'loop', p: 'mark', 'S+ArrowUp': 'prevMark', 'S+ArrowDown': 'nextMark', r: 'mic', a: 'addAdjust', u: 'clipDown', 'C+S+e': 'shot', ' ': 'play', ArrowLeft: 'prev', ArrowRight: 'next', 'S+ArrowLeft': 'prev10', 'S+ArrowRight': 'next10', ArrowUp: 'prevEdge', ArrowDown: 'nextEdge', Home: 'home', End: 'end',
+  'C+k': 'palette', n: 'snap', f: 'freeze', i: 'rangeIn', o: 'rangeOut', 'S+i': 'rangeOff', l: 'loop', p: 'mark', 'S+ArrowUp': 'prevMark', 'S+ArrowDown': 'nextMark', r: 'mic', a: 'addAdjust', u: 'clipDown', y: 'anchor', 'C+S+e': 'shot', ' ': 'play', ArrowLeft: 'prev', ArrowRight: 'next', 'S+ArrowLeft': 'prev10', 'S+ArrowRight': 'next10', ArrowUp: 'prevEdge', ArrowDown: 'nextEdge', Home: 'home', End: 'end',
   b: 'beat', 'S+b': 'cutBeat', d: 'drawCels', s: 'split', q: 'cutL', w: 'cutR', 'S+q': 'cutLR', 'S+w': 'cutRR', Delete: 'del', 'S+Delete': 'delR', g: 'gaps', m: 'silence', k: 'key', t: 'addText', c: 'addCamera', v: 'voice', 'C+g': 'group', 'C+S+g': 'ungroup', F1: 'help',
   'C+z': 'undo', 'C+y': 'redo', 'C+S+z': 'redo', 'C+a': 'selectAll', 'C+S+c': 'copyLook', 'C+S+v': 'pasteLook', 'C+c': 'copy', 'C+v': 'paste', 'C+n': 'new', 'C+o': 'open', 'C+s': 'save', 'C+S+s': 'saveAs', 'C+i': 'import', 'C+e': 'export',
   'C+0': 'zoomFit', 'C+-': 'zoomOut', 'C+=': 'zoomIn', 'C+;': 'zoomIn', 'C++': 'zoomIn', 'C+S++': 'zoomIn',
@@ -676,6 +677,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && cel.on && $('ctx').hidden && !$('dlg').open) { if (!cel.cancel()) cel.stop(); return; }
   if (e.key === 'Escape' && app.rec) { app.rec.stop(false); return; }
   if (e.key === 'Escape' && app.tracking) { app.tracking = false; return; }
+  if (e.key === 'Escape' && handles.spot && !handles.drag && !$('dlg').open && $('ctx').hidden && !e.target.matches('input, textarea, select')) { act('anchor'); return; }
   if (e.key === 'Escape') { handles.endDrop(null); handles.endAim(false); hideMenu(); timeline.cancel(); handles.cancel(); handles.endPen(false); handles.endInk(false); handles.endHair(false); }
   if (e.key === 'Enter' && handles.pen) { handles.endPen(); return; }
   if ($('dlg').open || palette.open || e.isComposing || e.altKey) return;
