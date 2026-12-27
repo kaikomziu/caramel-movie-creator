@@ -4,6 +4,12 @@ const VERT = '#version 300 es\nin vec4 a;in vec2 b;out vec2 v;void main(){v=b;gl
 const WARP = '#version 300 es\nprecision highp float;in vec2 v;uniform sampler2D s;out vec4 o;void main(){o=texture(s,v);}';
 // 明るさを透明さに変える（明るさで切り抜くとき）
 const LUMA = '#version 300 es\nprecision highp float;in vec2 v;uniform sampler2D s;out vec4 o;void main(){vec4 c=texture(s,v);o=vec4(dot(c.rgb,vec3(.2126,.7152,.0722)));}';
+// 線のぷるぷる。なめらかなノイズで絵をずらす。S は絵の大きさ（プロジェクトの px）。keep なら、絵の端に近いほど端へ向かう揺れを弱めて、すき間が出ないようにする
+const BOIL = `#version 300 es
+precision highp float;precision highp int;in vec2 v;uniform sampler2D s;out vec4 o;uniform vec2 S;uniform float amp,cell,seed,keep;
+vec2 h(ivec2 p,uint n){uvec3 q=uvec3(uint(p.x+4096),uint(p.y+4096),uint(seed)*7u+n);q=q*1664525u+1013904223u;q.x+=q.y*q.z;q.y+=q.z*q.x;q.z+=q.x*q.y;q^=q>>16u;q.x+=q.y*q.z;q.y+=q.z*q.x;return vec2(q.xy>>8u)/8388608.-1.;}
+vec2 N(vec2 p,uint n){ivec2 i=ivec2(floor(p));vec2 f=fract(p);f=f*f*f*(f*(f*6.-15.)+10.);return mix(mix(h(i,n),h(i+ivec2(1,0),n),f.x),mix(h(i+ivec2(0,1),n),h(i+ivec2(1,1),n),f.x),f.y);}
+void main(){vec2 p=v*S,d=(N(p/cell,0u)+.4*N(p/cell*2.1+17.3,3u))*amp;if(keep>0.)d*=smoothstep(vec2(0),vec2(amp*3.),min(p,S-p));o=texture(s,(p+d)/S);}`;
 const FX = `#version 300 es
 precision highp float;in vec2 v;uniform sampler2D s;out vec4 o;
 uniform vec2 R,C,dir;uniform vec4 vw;uniform float rad,unit,time,seed,gl,rgb,wave,wl,wp,vhs,zb,sb,twist,bulge,noise,vig,wh,cell;
@@ -58,7 +64,7 @@ function setup() {
     if (!i && any) G.texParameterf(G.TEXTURE_2D, any.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, G.getParameter(any.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
     return t;
   });
-  S = { cv, G, warp: prog(WARP), luma: prog(LUMA), fx: prog(FX), tex };
+  S = { cv, G, warp: prog(WARP), luma: prog(LUMA), boil: prog(BOIL), fx: prog(FX), tex };
   cv.addEventListener('webglcontextlost', () => { S = null; }); // GPU がリセットされたら、次に使うときに作り直す
 }
 function begin(pr, i, img, W, H) {
@@ -87,6 +93,13 @@ export function mesh(img, at, nx, ny, W, H) {
 }
 export function luma(img) {
   const { G, cv } = begin('luma', 1, img, img.width, img.height);
+  G.bufferData(G.ARRAY_BUFFER, new Float32Array([-1, 1, 0, 1, 0, 0, 1, 1, 0, 1, 1, 0, -1, -1, 0, 1, 0, 1, 1, -1, 0, 1, 1, 1]), G.STREAM_DRAW); G.drawArrays(G.TRIANGLE_STRIP, 0, 4);
+  return cv;
+}
+// 戻り値は img と同じ大きさ。次に GPU を使うまでに写すこと
+export function shiver(img, w, h, { amp, cell, seed }, keep) {
+  const { G, cv, boil } = begin('boil', 1, img, img.width, img.height);
+  G.uniform2f(boil.u('S'), w, h); for (const [n, x] of Object.entries({ amp, cell, seed, keep: keep ? 1 : 0 })) G.uniform1f(boil.u(n), x);
   G.bufferData(G.ARRAY_BUFFER, new Float32Array([-1, 1, 0, 1, 0, 0, 1, 1, 0, 1, 1, 0, -1, -1, 0, 1, 0, 1, 1, -1, 0, 1, 1, 1]), G.STREAM_DRAW); G.drawArrays(G.TRIANGLE_STRIP, 0, 4);
   return cv;
 }

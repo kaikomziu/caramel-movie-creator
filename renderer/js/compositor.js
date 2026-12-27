@@ -10,7 +10,8 @@ import { drawDeco } from './deco.js';
 import { picOf } from './flip.js';
 import { celAt, celImage } from './cels.js';
 import { swaysAt, bend } from './sway.js';
-import { warp, effect, luma, mul, from2d, turn, toQuad, apply } from './gl.js';
+import { boilAt, BOIL_KINDS } from './boil.js';
+import { warp, shiver, effect, luma, mul, from2d, turn, toQuad, apply } from './gl.js';
 import { animated, textMove, spans, rank } from './textanim.js';
 
 export const BLENDS = { 'source-over': '通常', lighter: '加算', screen: 'スクリーン', multiply: '乗算', overlay: 'オーバーレイ', 'soft-light': 'ソフトライト', darken: '比較（暗）', lighten: '比較（明）', difference: '差の絶対値' };
@@ -464,6 +465,16 @@ function drawCore(g, p, it, q, getImage, z, plain) {
   if (hair?.length) {
     const r = bend(img, -pad, -pad, fw, fh, hair, q * k * z);
     if (r) { const [s, sg] = stage(6, r.cv.width, r.cv.height); sg.drawImage(r.cv, 0, 0); img = s; pad += r.m; ex += r.m; fw += r.m * 2; fh += r.m * 2; }
+  }
+
+  // 線のぷるぷる。画面に出る細かさの絵にしてから歪ませる。文字と図形は、はみ出すぶんだけまわりを広げる
+  const boil = BOIL_KINDS.includes(kindOf(p, c)) && boilAt(p, c, t);
+  if (boil) {
+    const more = isText(c) || c.type === 'shape' ? Math.ceil(boil.amp * 1.4) + 1 : 0, bw = fw + more * 2, bh = fh + more * 2, e = q * k * z, m = Math.min(1, 4096 / bw / e, 4096 / bh / e) * e;
+    const [s, sg] = stage(8, Math.max(1, Math.round(bw * m)), Math.max(1, Math.round(bh * m))), mx = s.width / bw, my = s.height / bh;
+    sg.imageSmoothingQuality = 'high'; sg.drawImage(img, more * mx, more * my, fw * mx, fh * my);
+    const r = shiver(s, bw, bh, boil, !more); sg.clearRect(0, 0, s.width, s.height); sg.drawImage(r, 0, 0);
+    img = s; pad += more; ex += more; fw = bw; fh = bh;
   }
 
   // 切り抜き・モザイク・クロマキーは、別の canvas で済ませてから置く

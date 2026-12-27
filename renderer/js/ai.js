@@ -5,7 +5,7 @@ import { SHAPES } from './model.js';
 
 const str = { type: 'string' }, num = { type: 'number' }, ids = { type: 'array', items: str }, bool = { type: 'boolean' };
 const obj = (properties, required = []) => ({ type: 'object', properties, required, additionalProperties: false });
-const TEXTS = ['text', 'font', 'color', 'stroke', 'bg', 'align', 'fill', 'blend', 'yomi', 'shadowColor', 'chroma'], FLAGS = ['bold', 'italic', 'flipH', 'flipV', 'sub'];
+const TEXTS = ['text', 'font', 'color', 'stroke', 'bg', 'align', 'fill', 'blend', 'yomi', 'shadowColor', 'chroma'], FLAGS = ['bold', 'italic', 'flipH', 'flipV', 'sub', 'boil'];
 const COLOR = ['color', 'stroke', 'bg', 'fill', 'shadowColor', 'chroma'];
 const r3 = (n) => Math.round(n * 1000) / 1000;
 

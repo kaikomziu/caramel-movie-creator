@@ -337,7 +337,7 @@ export function changeFps(p, fps) {
     c.start = s;
     c.dur = Math.max(1, e - s);
     delete c.full; delete c.span;
-    scaleKeys(c, k); scaleText(c, k); scaleClip(c, k); if (c.flN) c.flN = Math.max(1, Math.round(c.flN * k));
+    scaleKeys(c, k); scaleText(c, k); scaleClip(c, k); for (const n of ['flN', 'blN']) if (c[n]) c[n] = Math.max(1, Math.round(c[n] * k));
     for (const t of ['tin', 'tout']) if (c[t]) c[t] = { ...c[t], dur: Math.max(1, Math.round(c[t].dur * k)) };
   }
   if (p.marks) p.marks = p.marks.map((m) => ({ ...m, f: Math.round(m.f * k) }));

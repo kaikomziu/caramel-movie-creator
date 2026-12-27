@@ -3,6 +3,7 @@ import * as M from './model.js';
 import * as A from './anim.js';
 import { askDialog } from './dialogs.js';
 import { Tracker, gray, smooth, thin } from './track.js';
+import { BOIL_KINDS } from './boil.js';
 import { micDialog } from './mic.js';
 
 export const MARK_COLORS = ['#ffb765', '#ff6b5a', '#7fd06b', '#5bb8f0', '#c9a2ff', '#f0e06b'];
@@ -111,6 +112,12 @@ export function initExtras(o) { // o: { app, say, edit, selected, player, timeli
     say(has ? '下のオブジェクトの形で切り抜きました。上に重ねたものも続けて同じ形で切り抜けます。反転などは「効果」の「クリッピング」で' : '下のレイヤーに、形の元になるものを置いてください', !has);
   };
 
+  // ---- 線のぷるぷる
+  const boil = () => {
+    const l = list((c) => BOIL_KINDS.includes(M.kindOf(p(), c)), '揺らす絵（画像・コマ描き・文字など）を選んでから押してください'); if (!l.length) return; const on = !l[0].boil;
+    edit(() => { for (const c of l) c.boil = on; }); say(on ? '線が手描きのように揺れます。強さ・細かさ・切り替え間隔は「効果」の「線のぷるぷる」で変えられます' : '線のぷるぷるをやめました');
+  };
+
   const addAdjust = () => { const top = Math.max(-1, ...p().clips.map((c) => c.layer)) + 1, c = edit(() => M.addAdjust(p(), player.frame, top)); app.select([c.id]); say('調整レイヤーを置きました。右の「効果」で変えた色やぼかしが、これより下の全部にかかります'); };
 
   // ---- 今のコマを画像に
@@ -158,7 +165,7 @@ export function initExtras(o) { // o: { app, say, edit, selected, player, timeli
   }
 
   const acts = {
-    ...range, ...mark, replace, reverse, noise, freeze, loud, duck, clipDown, addAdjust, track, shot: () => shot(false), shotClear: () => shot(true), mic: () => micDialog({ app, say, player, timeline, importFiles: o.importFiles, edit, freeTop: o.freeTop }),
+    ...range, ...mark, replace, reverse, noise, freeze, loud, duck, clipDown, boil, addAdjust, track, shot: () => shot(false), shotClear: () => shot(true), mic: () => micDialog({ app, say, player, timeline, importFiles: o.importFiles, edit, freeTop: o.freeTop }),
     lockLayer: () => { const l = [...new Set(selected().map((c) => c.layer))]; if (l.length) for (const k of l) layer.lock(k); else if (p().locked?.length) { edit(() => { p().locked = []; }); say('全部のロックを外しました'); } else say('ロックするレイヤーのクリップを選んでください'); },
     nameLayer: () => { const c = selected()[0]; if (c) return layer.rename(c.layer); say('名前を付けるレイヤーのクリップを選んでください'); },
   };

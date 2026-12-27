@@ -2,13 +2,14 @@
 import * as M from './model.js';
 import * as A from './anim.js';
 import { PRESETS } from './presets.js';
+import { BOIL_KINDS } from './boil.js';
 import { scaleText } from './textanim.js';
 import { scaleClip } from './clipanim.js';
 
 const TEXT = ['font', 'bold', 'italic', 'color', 'bg', 'align', 'size', 'spacing', 'line', 'wrap'], ANIM = ['ain', 'aout', 'aloop'], SHAPE = ['fill', 'w', 'h'], TRIM = ['trimA', 'trimB', 'trimO', 'headA', 'headB', 'dash'], GRAIN = ['ptKind', 'ptN', 'ptSize', 'ptSpeed', 'ptWind', 'ptColor'], WAVE = ['wvKind', 'wvN', 'wvAmp', 'fill2'], DECO = ['dcKind', 'dcText', 'dcN', 'dcSize', 'dcSpeed', 'dcA', 'dcShape', 'dcBeat', 'dcStep'], FLIP = ['flBy', 'flBeat', 'flN', 'flSec', 'flOrder'], LINE = ['stroke', 'strokeW'], KEY = ['chroma', 'keyTol', 'keySoft'];
 const CROP = ['cropL', 'cropR', 'cropT', 'cropB', 'radius'];
 const ANY = ['opacity', 'blend', 'mask', 'maskInv', 'maskPath', 'maskX', 'maskY', 'maskW', 'maskH', 'maskR', 'maskF', 'matte', 'matteInv', 'matteL', 'matteHide', 'mblur', 'mb', 'cam', 'bright', 'contrast', 'sat', 'hue', 'blur', 'glow', 'shadow', 'shadowColor', 'shadowD', 'shadowB', 'mosaic', ...PRESETS.fx.ids];
-export const PARTS = { look: ['見た目', [...TEXT, ...SHAPE, ...LINE, ...KEY, ...CROP, ...ANY, 'headA', 'headB', 'dash', ...GRAIN, ...WAVE, ...DECO, ...FLIP]], place: ['位置と大きさ', ['x', 'y', 'scale', 'rotation', 'flipH', 'flipV', ...PRESETS.solid.ids]], motion: ['動き・切り替え', ['wx', 'wy', 'wr', 'ws', 'wo', 'whz', 'ain', 'aout', 'aloop', 'cin', 'cout', 'cloop', 'sway', 'swA', 'swW', 'trimA', 'trimB', 'trimO', ...PRESETS.echo.ids, ...PRESETS.repeat.ids, 'rpMid', 'rpUp', ...PRESETS.sound.ids, 'auBand']] };
+export const PARTS = { look: ['見た目', [...TEXT, ...SHAPE, ...LINE, ...KEY, ...CROP, ...ANY, 'headA', 'headB', 'dash', ...GRAIN, ...WAVE, ...DECO, ...FLIP]], place: ['位置と大きさ', ['x', 'y', 'scale', 'rotation', 'flipH', 'flipV', ...PRESETS.solid.ids]], motion: ['動き・切り替え', ['wx', 'wy', 'wr', 'ws', 'wo', 'whz', 'ain', 'aout', 'aloop', 'cin', 'cout', 'cloop', 'sway', 'swA', 'swW', 'boil', 'blA', 'blF', 'blN', 'trimA', 'trimB', 'trimO', ...PRESETS.echo.ids, ...PRESETS.repeat.ids, 'rpMid', 'rpUp', ...PRESETS.sound.ids, 'auBand']] };
 const CAMERA = ['x', 'y', 'scale', 'rotation', 'shake', 'shakeHz', 'mblur', 'mb'];
 
 const ADJUST = ['opacity', 'mask', 'maskInv', 'maskPath', 'maskX', 'maskY', 'maskW', 'maskH', 'maskR', 'maskF', 'bright', 'contrast', 'sat', 'hue', 'blur', 'glow', 'mosaic', ...PRESETS.fx.ids];
@@ -21,6 +22,7 @@ export function fits(id, kind) {
   if (DECO.includes(id) || (kind === 'deco' && ['font', 'fill2'].includes(id))) return kind === 'deco';
   if (FLIP.includes(id)) return kind === 'flip';
   if (['sway', 'swA', 'swW'].includes(id)) return media || kind === 'draw' || kind === 'shape';
+  if (['boil', 'blA', 'blF', 'blN'].includes(id)) return BOIL_KINDS.includes(kind);
   if (TEXT.includes(id) || ANIM.includes(id) || id === 'reveal') return text;
   if (GRAIN.includes(id)) return kind === 'particle';
   if (WAVE.includes(id)) return kind === 'wave';
@@ -58,7 +60,7 @@ export function applyLook(p, c, look, parts = look.parts) {
   const rest = Object.fromEntries(REST.map((id) => [id, A.valueAt(c, id, Math.floor(c.dur / 2))]));
   for (const id of [...parts.flatMap((q) => PARTS[q][1]), ...(kind === 'camera' && parts.includes('look') ? ['shake', 'shakeHz'] : [])]) {
     if (!fits(id, kind) || !fits(id, look.kind)) continue;
-    if (look.v[id] === undefined) delete c[id]; else c[id] = structuredClone(id === 'flN' ? Math.max(1, Math.round(look.v[id] * k)) : size(id, look.v[id]));
+    if (look.v[id] === undefined) delete c[id]; else c[id] = structuredClone(id === 'flN' || id === 'blN' ? Math.max(1, Math.round(look.v[id] * k)) : size(id, look.v[id]));
   }
   if (!parts.includes('motion')) return true;
   scaleText(c, k); scaleClip(c, k);

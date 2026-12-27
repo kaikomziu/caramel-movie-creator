@@ -142,6 +142,7 @@ async function openWith(on) {
 }
 
 handle('version', () => app.getVersion());
+handle('updated', () => require('./package.json').updated);
 handle('dirty', (v) => { dirty = !!v; });
 handle('title', (t) => win.setTitle(String(t)));
 handle('dir:list', async (dir) => {

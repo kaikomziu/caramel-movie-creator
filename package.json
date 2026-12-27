@@ -1,15 +1,16 @@
 {
   "name": "caramel-movie-creator",
   "productName": "CaramelMovieCreator",
-  "version": "0.13.0",
+  "version": "0.14.0",
+  "updated": "2026-12-27 11:11",
   "description": "カット・キーフレーム・テキスト・読み上げ・切り替え・効果が使えるデスクトップ動画編集ソフト",
   "author": "かるわか",
   "private": true,
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "test": "node --test test/anim8.test.mjs test/model.test.mjs test/export.test.mjs test/tools.test.mjs test/motion.test.mjs test/links.test.mjs test/connect.test.mjs test/pv.test.mjs test/sway.test.mjs test/plus.test.mjs",
-    "test:ui": "node test/ui.mjs && node test/layout-ui.mjs panels && node test/layout-ui.mjs props && node test/layout-ui.mjs find && node test/anim-ui.mjs && node test/more-ui.mjs && node test/v4-ui.mjs scrub && node test/v4-ui.mjs camera && node test/v4-ui.mjs speed && node test/v4-ui.mjs font && node test/open-ui.mjs && node test/tools-ui.mjs tools && node test/tools-ui.mjs auto && node test/tools-ui.mjs caption && node test/motion-ui.mjs text && node test/motion-ui.mjs path && node test/fx-ui.mjs look && node test/fx-ui.mjs trans && node test/fx-ui.mjs draw && node test/fx-ui.mjs curve && node test/fx-ui.mjs sound && node test/link-ui.mjs files && node test/link-ui.mjs face && node test/link-ui.mjs ai && node test/pv-ui.mjs beat && node test/pv-ui.mjs deco && node test/pv-ui.mjs flip && node test/pv-ui.mjs draw && node test/pv-ui.mjs burst && node test/plus-ui.mjs export && node test/plus-ui.mjs audio && node test/plus-ui.mjs edit && node test/plus-ui.mjs look",
+    "test": "node --test test/anim8.test.mjs test/model.test.mjs test/export.test.mjs test/tools.test.mjs test/motion.test.mjs test/links.test.mjs test/connect.test.mjs test/pv.test.mjs test/sway.test.mjs test/plus.test.mjs test/boil.test.mjs",
+    "test:ui": "node test/ui.mjs && node test/layout-ui.mjs panels && node test/layout-ui.mjs props && node test/layout-ui.mjs find && node test/anim-ui.mjs && node test/more-ui.mjs && node test/v4-ui.mjs scrub && node test/v4-ui.mjs camera && node test/v4-ui.mjs speed && node test/v4-ui.mjs font && node test/open-ui.mjs && node test/tools-ui.mjs tools && node test/tools-ui.mjs auto && node test/tools-ui.mjs caption && node test/motion-ui.mjs text && node test/motion-ui.mjs path && node test/fx-ui.mjs look && node test/fx-ui.mjs trans && node test/fx-ui.mjs draw && node test/fx-ui.mjs curve && node test/fx-ui.mjs sound && node test/link-ui.mjs files && node test/link-ui.mjs face && node test/link-ui.mjs ai && node test/pv-ui.mjs beat && node test/pv-ui.mjs deco && node test/pv-ui.mjs flip && node test/pv-ui.mjs draw && node test/pv-ui.mjs burst && node test/plus-ui.mjs export && node test/plus-ui.mjs audio && node test/plus-ui.mjs edit && node test/plus-ui.mjs look && node test/boil-ui.mjs",
     "pack": "node scripts/pack.mjs"
   },
   "devDependencies": {

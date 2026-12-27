@@ -15,6 +15,7 @@ import { DECOS, DECO_SHAPES, decoUses } from './deco.js';
 import { STEPS } from './flip.js';
 import { FlipBox, FLIP_ROWS } from './flipbox.js';
 import { SwayBox, SWAY_KINDS } from './swaybox.js';
+import { BOIL_KINDS, stepOf } from './boil.js';
 import { hits } from './palette.js';
 import { Demo, motionScene, transScene } from './demo.js';
 
@@ -43,6 +44,7 @@ const SECTIONS = [
   ['位置と大きさ', VIS, ['x', 'y', 'scale', 'rotation', 'opacity', ['checks', '', '', [['flipH', '左右反転'], ['flipV', '上下反転']]], ['select', 'blend', '重ね方', BLENDS]]],
   ['立体と変形', VIS, [['preset', 'solid', 'ひな形'], 'rx', 'ry', 'persp', ['button', 'bend', '四隅をプレビューで動かす'], ['note', '', '角を Ctrl+ドラッグでも変形できます'], 'qx0', 'qy0', 'qx1', 'qy1', 'qx2', 'qy2', 'qx3', 'qy3']],
   ['動く効果', [...VIS, 'adjust'], [['preset', 'fx', 'ひな形'], 'fxGl', 'fxRgb', 'fxWave', 'fxWaveL', 'fxWaveS', 'fxVhs', 'fxZoom', 'fxSpin', 'fxDir', 'fxDirA', 'fxTwist', 'fxBulge', 'fxNoise', 'fxVig']],
+  ['線のぷるぷる', BOIL_KINDS, [['checks', '', '', [['boil', '手描きの線のように揺らす']]], 'blA', 'blF', ['plain', 'blN', '切り替え (コマ)', [1, 60, 1, stepOf]], ['note', '', '「切り替え」のコマ数ごとに形が変わります。小さいほど、せわしなく揺れます。元の画像ファイルは変わりません']]],
   ['残像', VIS, [['preset', 'echo', 'ひな形'], 'ecN', 'ecT', 'ecO', ['note', '', '動いているときに、少し前の場所の絵が残ります']]],
   ['連続複製', VIS, [['preset', 'repeat', 'ひな形'], 'rpN', 'rpX', 'rpY', 'rpC', 'rpR', 'rpS', 'rpO', 'rpT', ['checks', '', '', [['rpMid', '真ん中にそろえる'], ['rpUp', '円でも向きを変えない']]]]],
   ['音に合わせて動かす', VIS, [['preset', 'sound', 'ひな形'], ...HEAR, 'auS', 'auY', 'auX', 'auR', 'auG', 'auB', 'auO']],
@@ -71,7 +73,7 @@ const SECTIONS = [
 const TABS = { base: '基本', move: '動き', fx: '効果', snd: '音・速さ', all: 'すべて' };
 const GROUP = Object.fromEntries(Object.entries({
   move: ['文字のアニメ', '髪揺れ・なびき', '登場・退場のアニメ', '残像', '音に合わせて動かす', '自動のゆれ', 'カメラのゆれ', '奥行き（カメラ）', 'モーションブラー'],
-  fx: ['立体と変形', '動く効果', '連続複製', 'マスク', 'クリッピング', 'ぼかし・光', 'かける範囲', '色', '効果', 'モザイク', 'クロマキー（色を消す）'], snd: ['音', '音と速さ', '声のときに下げる', '速度カーブ'],
+  fx: ['立体と変形', '線のぷるぷる', '動く効果', '連続複製', 'マスク', 'クリッピング', 'ぼかし・光', 'かける範囲', '色', '効果', 'モザイク', 'クロマキー（色を消す）'], snd: ['音', '音と速さ', '声のときに下げる', '速度カーブ'],
 }).flatMap(([g, l]) => l.map((n) => [n, g])));
 const PLUS = new Set([...Object.keys(GROUP), '位置と大きさ', '切り抜き', 'カメラ']); // 印と「元に戻す」を付ける見出し（中身そのものの欄には付けない）
 const words = (r) => (typeof r === 'string' ? A.PROPS[r][0] : [r[2], ...(r[0] === 'checks' ? r[3].map((k) => k[1]) : r[0] === 'preset' ? Object.values(PRESETS[r[1]].list).map((v) => v[0]) : r[3] && typeof r[3] === 'object' && !Array.isArray(r[3]) ? Object.values(r[3]) : [])].join(' '));
@@ -83,13 +85,13 @@ function rowUsed(c, r) {
   if (type === 'checks') return opt.some(([k]) => !!c[k]);
   if (type === 'select') return !!c[id] && c[id] !== Object.keys(opt)[0];
   if (type === 'speed') return (c.speed || 1) !== 1;
-  if (type === 'plain') return (c[id] ?? opt[3]) !== opt[3];
+  if (type === 'plain') return typeof opt[3] === 'function' ? c[id] !== undefined : (c[id] ?? opt[3]) !== opt[3];
   return type === 'sway' ? !!c.sway?.length : type === 'curve' ? !!c.curve : type === 'tanim' || type === 'optcolor' ? !!c[id] : false;
 }
 function rowBack(p, c, r) {
   if (typeof r === 'string') { for (const k of ['keys', 'rep']) if (c[k]?.[r]) { c[k] = { ...c[k] }; delete c[k][r]; if (!Object.keys(c[k]).length) delete c[k]; } c[r] = A.PROPS[r][4]; return; }
   const [type, id, , opt] = r;
-  if (type === 'plain') c[id] = opt[3]; else if (type === 'voices') delete c[id]; else if (type === 'num') rowBack(p, c, id); else if (type === 'checks') { for (const [k] of opt) c[k] = false; } else if (type === 'select' || type === 'color') delete c[id]; else if (type === 'tanim' || type === 'optcolor') c[id] = null;
+  if (type === 'plain') { if (typeof opt[3] === 'function') delete c[id]; else c[id] = opt[3]; } else if (type === 'voices') delete c[id]; else if (type === 'num') rowBack(p, c, id); else if (type === 'checks') { for (const [k] of opt) c[k] = false; } else if (type === 'select' || type === 'color') delete c[id]; else if (type === 'tanim' || type === 'optcolor') c[id] = null;
   else if (type === 'preset') applyPreset(p, c, id, ''); else if (type === 'sway') delete c.sway; else if (type === 'curve') M.setCurve(p, c, null); else if (type === 'speed' && ['video', 'audio'].includes(M.kindOf(p, c))) M.setSpeed(p, c, 1);
 }
 // 機能の検索に出す、設定の名前の一覧
@@ -101,7 +103,7 @@ export class Props {
   constructor(app) {
     this.app = app;
     this.key = '';
-    this.closed = new Set(['立体と変形', '動く効果', '残像', '連続複製', '音に合わせて動かす', '自動のゆれ', '奥行き（カメラ）', 'マスク', 'モーションブラー', 'モザイク', '切り抜き', '色', '効果', 'クロマキー（色を消す）']);
+    this.closed = new Set(['立体と変形', '線のぷるぷる', '動く効果', '残像', '連続複製', '音に合わせて動かす', '自動のゆれ', '奥行き（カメラ）', 'マスク', 'モーションブラー', 'モザイク', '切り抜き', '色', '効果', 'クロマキー（色を消す）']);
     try { const l = JSON.parse(localStorage.getItem('propClosed')); if (Array.isArray(l)) this.closed = new Set(l); } catch { /* はじめの開き方で */ }
     this.fonts = FONTS;
     this.group = TABS[localStorage.getItem('propTab')] ? localStorage.getItem('propTab') : 'base'; this.query = ''; this.only = false;
@@ -271,10 +273,10 @@ export class Props {
       s.onchange = () => { const v = s.value; s.value = '?'; s.blur(); this.app.edit(() => { for (const c of this.list()) applyPreset(this.app.project, c, id, v); }); };
       r.append(el('span', '', label), s); return r;
     }
-    if (type === 'plain') { // キーフレームのない数
+    if (type === 'plain') { // キーフレームのない数。はじめの値は、プロジェクトから決める関数でもよい
       const r = el('div', 'prop'), a = el('input'), n = el('input'); a.type = 'range'; n.type = 'number';
       for (const i of [a, n]) { Object.assign(i, { min: opt[0], max: opt[1], step: opt[2] }); i.setAttribute('aria-label', label); i.oninput = () => { if (i.value === '') return; const v = Math.min(opt[1], Math.max(opt[0], Number(i.value))); (i === a ? n : a).value = v; this.change((c) => { c[id] = v; }); }; i.onchange = () => this.app.commit(); }
-      n.dataset.opt = id; r.append(el('span', 'pname', label), a, n, el('span', 'keys')); this.rows.push((c) => { for (const i of [a, n]) if (document.activeElement !== i || i === a) i.value = c[id] ?? opt[3]; }); return r;
+      n.dataset.opt = id; r.append(el('span', 'pname', label), a, n, el('span', 'keys')); this.rows.push((c) => { for (const i of [a, n]) if (document.activeElement !== i || i === a) i.value = c[id] ?? (typeof opt[3] === 'function' ? opt[3](this.app.project) : opt[3]); }); return r;
     }
     if (type === 'aulayer') {
       const r = el('label', 'prop other'), s = el('select'); s.dataset.opt = id; s.setAttribute('aria-label', label); r.append(el('span', '', label), s);

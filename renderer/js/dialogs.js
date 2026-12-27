@@ -112,8 +112,8 @@ export function helpDialog() {
     <p>カットは、選んだクリップに効きます。何も選んでいないときは、再生位置にある全レイヤーが対象です。<br>レイヤーは番号が大きいほど手前に表示されます。</p></div><div class="btns"><button data-close>閉じる</button></div>`);
 }
 export async function aboutDialog() {
-  const v = await cmc.call('version');
-  show(`<h2>CaramelMovieCreator について</h2><div class="body"><b>CaramelMovieCreator (CMC)</b> v${v}<br>制作: かるわか<br>AI（Claude Code）で作成<br><br>動画の処理に FFmpeg を使っています。<br>VOICEVOX などの音声エンジン、Google Fonts、BOOTH、AviUtl2、DaVinci Resolve、OBS Studio など、連携できるソフトやサービスとは関係のない非公式のソフトです。</div><div class="btns"><button data-close>閉じる</button></div>`);
+  const v = await cmc.call('version'), day = await cmc.call('updated');
+  show(`<h2>CaramelMovieCreator について</h2><div class="body"><b>CaramelMovieCreator (CMC)</b> v${v}<br>最終更新: ${day}<br>制作: かるわか<br>AI（Claude Code）で作成<br><br>動画の処理に FFmpeg を使っています。<br>VOICEVOX などの音声エンジン、Google Fonts、BOOTH、AviUtl2、DaVinci Resolve、OBS Studio など、連携できるソフトやサービスとは関係のない非公式のソフトです。</div><div class="btns"><button data-close>閉じる</button></div>`);
 }
 
 // ---- 自動保存から戻す

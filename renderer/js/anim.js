@@ -25,6 +25,7 @@ export const PROPS = {
   auS: ['大きくする (%)', -100, 300, 1, 0], auY: ['はねる', -2000, 2000, 1, 0], auX: ['ゆれる', 0, 2000, 1, 0], auR: ['傾く', 0, 180, 1, 0], auG: ['光る', 0, 100, 1, 0], auB: ['明るくする', 0, 200, 1, 0], auO: ['鳴ったときだけ見える (%)', 0, 100, 1, 0],
   trimA: ['線の始まり (%)', 0, 100, 0.5, 0], trimB: ['線の終わり (%)', 0, 100, 0.5, 100], trimO: ['線をずらす (%)', -1000, 1000, 0.5, 0],
   swA: ['揺れの強さ (%)', 0, 400, 5, 100], swW: ['風（左 − / 右 ＋）', -150, 150, 1, 0],
+  blA: ['揺れの強さ', 0, 100, 1, 20], blF: ['揺れの細かさ', 0, 100, 1, 50],
   keyTol: ['消す範囲', 0, 100, 0.5, 30], keySoft: ['境目のなめらかさ', 0, 100, 0.5, 10],
 };
 export const base = (c, id) => c[id] ?? PROPS[id][4];
@@ -368,6 +369,6 @@ export function applyMotion(p, c, id, at) {
 
 // ffmpeg だけで書き出せる、動かないふつうの映像かどうか
 const PLAIN = new Set(['x', 'y', 'scale', 'opacity', 'volume']);
-export const isPlain = (c) => !c.type && !c.frz && !c.sway?.length && !c.cin && !c.cout && !c.cloop && !c.curve && !c.parent && !c.chroma && !c.mask && !c.matte && !c.flipH && !c.flipV && (!c.blend || c.blend === 'source-over') &&
+export const isPlain = (c) => !c.type && !c.frz && !c.sway?.length && !c.boil && !c.cin && !c.cout && !c.cloop && !c.curve && !c.parent && !c.chroma && !c.mask && !c.matte && !c.flipH && !c.flipV && (!c.blend || c.blend === 'source-over') &&
   !Object.entries(c.keys || {}).some(([id, l]) => id !== 'volume' && l.length) &&
-  Object.keys(PROPS).every((id) => PLAIN.has(id) || /^(shadow[DB]|key|mask.|mb$|cam$|shake|whz|sw[AW]$)/.test(id) || base(c, id) === PROPS[id][4]);
+  Object.keys(PROPS).every((id) => PLAIN.has(id) || /^(shadow[DB]|key|mask.|mb$|cam$|shake|whz|sw[AW]$|bl[AF]$)/.test(id) || base(c, id) === PROPS[id][4]);
