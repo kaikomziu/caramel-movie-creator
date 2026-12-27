@@ -81,7 +81,7 @@ try {
 
   if (only === 'curve') {
     await load([A1]); await size(); await ev(() => { const { app } = __cmc; app.select([app.project.clips[0].id]); }); await w.selectOption('[data-opt=curve]', 'montage'); let c = await cur(); const mean = await ev((q) => __cmc.A.curveMean(q), c.curve.pts); assert.ok(Math.abs(c.dur - 240 / mean) <= 1, `${c.dur}`);
-    await open('速度カーブ'); await ev(() => document.querySelector('.curve').scrollIntoView({ block: 'center' })); await w.waitForTimeout(400); const b = await w.locator('[data-opt=curve-canvas]').boundingBox(); const at = (x, v) => [b.x + 8 + x * (b.width - 16), b.y + 8 + ((1 - Math.log10(v)) / 2) * (b.height - 16)];
+    await w.waitForFunction(() => __cmc.app.voice.engines.length); await w.waitForTimeout(100); await open('速度カーブ'); await ev(() => document.querySelector('.curve').scrollIntoView({ block: 'center' })); await w.waitForTimeout(400); const b = await w.locator('[data-opt=curve-canvas]').boundingBox(); const at = (x, v) => [b.x + 8 + x * (b.width - 16), b.y + 8 + ((1 - Math.log10(v)) / 2) * (b.height - 16)];
     await w.mouse.move(...at(0, 3)); await w.mouse.down(); await w.mouse.move(...at(0, 1), { steps: 5 }); await w.mouse.up(); c = await cur(); assert.equal(c.curve.pts[0][1], 1); await shot('ui-curve');
     const n = c.curve.pts.length; await w.mouse.click(...at(0.2, 6)); c = await cur(); assert.equal(c.curve.pts.length, n + 1); const q = c.curve.pts.find((k) => Math.abs(k[0] - 0.2) < 0.02); await w.mouse.dblclick(...at(q[0], q[1])); assert.equal((await cur()).curve.pts.length, n); ok('速度カーブの点を動かす・足す・消す');
     await w.selectOption('[data-opt=curve]', ''); c = await cur(); assert.deepEqual([c.dur, c.curve], [240, undefined]); ok('外すと、元の長さに戻る');

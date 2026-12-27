@@ -21,7 +21,7 @@ import { FlipBox, FLIP_ROWS } from './flipbox.js';
 import { SwayBox, SWAY_KINDS } from './swaybox.js';
 import { BOIL_KINDS, stepOf } from './boil.js';
 import { hits } from './palette.js';
-import { Demo, motionScene, transScene } from './demo.js';
+import { Demo, motionScene, transScene, showScene } from './demo.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
@@ -123,6 +123,8 @@ export class Props {
     $('propUsed').onclick = () => { this.only = !this.only; $('propUsed').blur(); $('propUsed').classList.toggle('on', this.only); $('propUsed').setAttribute('aria-pressed', this.only); this.draw(); };
     this.active = 'x';
     for (const b of document.querySelectorAll('[data-tab]')) b.onclick = () => this.tab(b.dataset.tab);
+    $('propBody').addEventListener('pointerdown', () => { this.held = true; }, true);
+    for (const n of ['pointerup', 'pointercancel']) window.addEventListener(n, () => { if (!this.held) return; this.held = false; if (this.late) setTimeout(() => { if (this.late) this.reload(); }); }, true);
     this.graph = new Graph(app, this);
     this.motions();
     this.trans();
@@ -139,9 +141,10 @@ export class Props {
     return all.filter(([n, , rows]) => (this.only ? !PLUS.has(n) || list.some((c) => rows.some((r) => rowUsed(c, r))) : g === 'all' || (GROUP[n] || 'base') === g)).map((s) => [...s, s[2]]);
   }
   setFonts(own) { this.own = own; this.reload(); }
-  // 声やフォントの一覧が後から届いたとき。入力中に欄を作り直すと文字が消えるので、欄から出るまで待つ
+  // 声やフォントの一覧が後から届いたとき。入力中に欄を作り直すと文字が消えるので、欄から出るまで待つ。
+  // つかんでいる間も待つ（作り直すと、そのドラッグが途中で切れる）
   reload() {
-    const body = $('propBody');
+    const body = $('propBody'); this.late = !!this.held; if (this.late) return;
     if (!body.contains(document.activeElement)) { this.waiting = false; this.key = ''; this.draw(); return; }
     if (this.waiting) return;
     this.waiting = true;
@@ -351,7 +354,7 @@ export class Props {
           Object.assign(i, { type: 'range', min: opt[0], max: opt[1], step: opt[2] });
           i.oninput = () => this.change((c) => { if (c.type === 'voice') c.voice = { ...c.voice, [id]: Number(i.value) }; });
         }
-        const n = el('span', 'vn'); i.onchange = redo;
+        const n = el('span', 'vn'); i.onchange = redo; if (id === 'inton') this.rows.push((c) => { row.hidden = c.voice?.engine === 'aquestalk'; }); // ゆっくりの抑揚はプリセットで決まる
         this.rows.push((c) => { if (document.activeElement !== i || type !== 'line') i.value = cur(c); if (type === 'vnum') n.textContent = Number(cur(c)).toFixed(2); });
         if (type === 'vnum') { const b = el('span', 'opt vnum'); b.append(i, n); i.dataset.opt = `v-${id}`; row.append(b); return row; }
       }
@@ -420,7 +423,7 @@ export class Props {
       if (document.activeElement !== d) d.value = +((c?.[k]?.dur ?? app.project.fps / 2) / app.project.fps).toFixed(2);
     }
     for (const b of $('transList').children) b.classList.toggle('on', !!c && (c[this.side]?.type ?? '') === b.dataset.trans);
-    this.graph.draw();
+    this.drawShow(c); this.graph.draw();
   }
 
   motions() {
@@ -448,7 +451,35 @@ export class Props {
     }
     const clear = el('button', 'wide', 'キーフレームを全部消す');
     clear.onclick = () => this.change((c) => { for (const id of Object.keys(c.keys || {})) c[id] = A.valueAt(c, id, this.time(c)); delete c.keys; delete c.rep; }, true);
-    box.append(clear);
+    box.append(clear); this.shows();
+  }
+  // 登場・退場・ずっと。設定欄の「登場・退場のアニメ」「文字のアニメ」と同じものを、見本を見ながら選ぶ
+  shows() {
+    const { app, demo } = this, tabs = $('motionSide').children, box = $('showList'); this.show3 = '';
+    for (const s of tabs) s.onclick = () => { this.show3 = s.dataset.side; for (const k of tabs) k.classList.toggle('on', k === s); s.blur(); demo.stop(); $('motionList').hidden = !!this.show3; box.hidden = !this.show3; build(); this.show(); };
+    const build = () => {
+      const side = this.show3, out = side === 'out' ? 1 : 0; if (!side) return;
+      const part = (id, title, table, kinds, fresh) => {
+        const d = el('div', 'grid2'); d.dataset.show = id; d.append(el('h3', 'wide', title));
+        for (const [type, v] of [['', ['なし', 'なし']], ...Object.entries(table)]) {
+          const b = el('button', '', v[out]); b.dataset.type = type; if (type) demo.bind(b, () => showScene(id, fresh(type, 30)));
+          b.onclick = () => {
+            const l = this.list().filter((c) => kinds.includes(M.kindOf(app.project, c))), fps = app.project.fps; b.blur();
+            if (!l.length) return app.say('演出を付けるクリップを選んでください');
+            app.edit(() => { for (const c of l) c[id] = type ? { ...(c[id] || fresh(type, fps)), type } : null; }); if (!type) return;
+            const c = this.list()[0], n = Math.round(Math.min(c.dur, 2.5 * fps)); if (out) app.peek(M.endOf(c) - n, M.endOf(c) - 1); else app.peek(c.start, c.start + n - 1);
+          };
+          d.append(b);
+        }
+        return d;
+      };
+      box.replaceChildren(part(`a${side}`, '1 文字ずつ', side === 'loop' ? T.TLOOP : T.TIN, ['text', 'voice'], side === 'loop' ? T.newLoop : T.newIn), part(`c${side}`, '全体', side === 'loop' ? C.CLOOP : C.CIN, VIS, side === 'loop' ? C.newCloop : C.newCin),
+        el('p', 'note', '長さや強さは、右の設定の「動き」タブで変えられます。動きをぶれさせるときは、同じ所の「モーションブラー」を入れます。'));
+    };
+  }
+  drawShow(c) {
+    if (!this.show3) return; const letter = !!c && ['text', 'voice'].includes(c.type);
+    for (const d of $('showList').querySelectorAll('[data-show]')) { if (d.dataset.show[0] === 'a') d.hidden = !letter; else d.firstChild.hidden = !letter; for (const b of d.querySelectorAll('button')) b.classList.toggle('on', !!c && (c[d.dataset.show]?.type ?? '') === b.dataset.type); }
   }
   trans() {
     const demo = new Demo($('transDemo')), sides = $('transSide').children; this.side = 'tin';

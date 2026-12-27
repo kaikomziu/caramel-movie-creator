@@ -31,6 +31,16 @@ export const CIN = {
   blur: ['ぼけから', 'ぼけて消える', (k, W, H, m) => ({ b: W * 0.04 * m * (1 - k), a: k })],
   rush: ['勢いよく迫る', '勢いよく去る', (k, W, H, m) => ({ s: 1 + 1.2 * m * (1 - soft(k)), zb: 0.9 * m * (1 - k), a: full(k, 2) })],
   glitch: ['グリッチ', 'グリッチで消える', (k, W, H, m, out, n) => ({ gl: 1.1 * m * (1 - k), a: k < 0.7 && rnd(Math.floor(n / 2), 3) > 0.35 + k ? 0 : 1 })],
+  slam: ['ドンと叩きつける', '手前へ飛んで消える', (k, W, H, m, out, n) => { const u = Math.min(1, k / 0.4), q = k > 0.4 ? ((1 - k) / 0.6) ** 2 : 0; return out ? { s: 1 + 2.5 * m * (1 - soft(k)), a: full(k, 2) } : { s: 1 + 2.5 * m * (1 - u) ** 2, a: full(u, 2), x: (rnd(n, 7) - 0.5) * H * 0.05 * m * q, y: (rnd(n, 8) - 0.5) * H * 0.05 * m * q }; }],
+  peek: ['ひょっこり下から', 'ひょいと下へ隠れる', (k, W, H, m, out) => ({ y: H * 1.1 * (1 - (out ? soft(k) : ease(BACK, k))), r: 8 * m * (1 - soft(k)) })],
+  skid: ['すべってきて止まる', '勢いをつけて走り去る', (k, W, H, m, out) => (out ? { x: W * 1.2 * (1 - k) ** 2, r: 12 * m * Math.sin((1 - k) * Math.PI) } : { x: -W * 1.2 * (1 - soft(k)), r: -14 * m * Math.sin(k * Math.PI) * (1 - k) - 6 * m * wave(Math.max(0, k * 2 - 1), 1) * +(k > 0.5) * (1 - k) })],
+  stretch: ['びゅんと伸びて飛んでくる', 'びゅんと伸びて飛んでいく', (k, W, H, m) => { const e = 1 - soft(k); return { x: -W * 1.2 * e, sx: 1 + 1.5 * m * e, sy: 1 / (1 + 0.8 * m * e) }; }],
+  spiral: ['渦を巻いて', '渦に吸い込まれる', (k, W, H, m) => { const e = 1 - soft(k), w = e * Math.PI * 3 * m; return { x: Math.sin(w) * H * 0.5 * e, y: (Math.cos(w) - 1) * H * 0.25 * e, r: -360 * m * e, s: soft(k), a: full(k, 3) }; }],
+  leaf: ['ひらひら舞い降りる', 'ひらひら落ちていく', (k, W, H, m, out) => { const e = 1 - k, w = Math.sin(e * Math.PI * 4) * e; return { y: (out ? 1 : -1) * H * 0.8 * e, x: w * W * 0.12 * m, r: w * 35 * m, a: full(k, 4) }; }],
+  flash: ['光って現れる', '光って消える', (k, W, H, m) => ({ wh: (1 - k) * Math.min(1, m), g: 90 * m * (1 - k), a: full(k, 5) })],
+  door: ['ドアのように開く（立体）', 'ドアのように閉じる（立体）', (k, W, H, m) => ({ ry: -88 * (1 - soft(k)), x: -W * 0.12 * m * (1 - soft(k)), a: full(k, 8) })],
+  tumble: ['くるくる転げ落ちる（立体）', 'くるくる飛び去る（立体）', (k, W, H, m) => { const e = 1 - soft(k); return { rx: 360 * m * e, ry: 180 * m * e, y: -H * 0.7 * e, s: 0.4 + 0.6 * soft(k), a: full(k, 3) }; }],
+  prism: ['虹色に光りながら', '虹色に光って消える', (k, W, H, m) => ({ hue: 360 * m * (1 - k), g: 50 * m * (1 - k), s: 0.7 + 0.3 * soft(k), a: full(k, 2) })],
   blink: ['チカチカつく', 'チカチカ消える', (k) => ({ a: k >= 1 || Math.floor(k * 7) % 2 ? 1 : 0 })],
 };
 export const CLOOP = {
@@ -50,7 +60,7 @@ export const CLOOP = {
   hue: ['色が流れる', (w) => ({ hue: ((((w * 180) / Math.PI) % 360) + 360) % 360 })],
   glitch: ['ときどきグリッチ', (w, m) => { const u = (((w / (Math.PI * 2)) % 1) + 1) % 1; return { gl: u < 0.22 ? 0.7 * m : 0 }; }],
 };
-export const newCin = (type, fps) => ({ type, dur: Math.max(1, Math.round(fps * (['drop', 'swing', 'jelly', 'coin', 'roll'].includes(type) ? 1 : 0.6))), amp: 100 });
+export const newCin = (type, fps) => ({ type, dur: Math.max(1, Math.round(fps * (['drop', 'swing', 'jelly', 'coin', 'roll', 'slam', 'skid', 'spiral', 'leaf', 'tumble', 'peek'].includes(type) ? 1 : 0.6))), amp: 100 });
 export const newCloop = (type) => ({ type, amp: 100, hz: ['spin', 'coin', 'orbit', 'tilt', 'float', 'hue', 'glow', 'breathe'].includes(type) ? 0.4 : 1 });
 export function scaleClip(c, k) { for (const id of ['cin', 'cout']) if (c[id]) c[id] = { ...c[id], dur: Math.max(1, Math.round(c[id].dur * k)) }; }
 

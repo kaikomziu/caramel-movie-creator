@@ -22,7 +22,7 @@ export async function lab(name, run) {
       select: (...ids) => ev((l) => __cmc.app.select(l), ids),
       // プロジェクトの px → 画面
       to: (q) => ev(([x, y]) => { const r = document.getElementById('screen').getBoundingClientRect(), k = r.width / __cmc.app.project.width; return [r.left + x * k, r.top + y * k]; }, q),
-      up: async () => { await w.mouse.up(); await w.waitForTimeout(80); }, // 離した操作が画面に届くまで待つ
+      up: async () => { await ev(() => { window.__up = false; window.addEventListener('pointerup', () => { window.__up = true; }, { once: true, capture: true }); }); await w.mouse.up(); await w.waitForFunction(() => window.__up, null, { timeout: 5000 }); await w.waitForTimeout(80); }, // 離した操作が画面に届くまで待つ（混んでいると 80ms では足りない）
       click: async (q, o) => { const [x, y] = await t.to(q); await w.mouse.click(x, y, o); },
       drag: async (a, b, key) => { a = await t.to(a); b = await t.to(b); if (key) await w.keyboard.down(key); await w.mouse.move(...a); await w.mouse.down(); await w.mouse.move((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, { steps: 4 }); await w.mouse.move(...b, { steps: 4 }); await t.up(); if (key) await w.keyboard.up(key); },
       // その色に近いところの [真ん中 x, y, 幅, 高さ]。色は [r, g, b]

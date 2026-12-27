@@ -3,6 +3,7 @@ const { spawn, execFileSync } = require('node:child_process');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
+const aques = require('./aques');
 
 // VOICEVOX 互換のエンジンは、ここに 1 行足せば増やせる: [id, 名前, ポート, 探す場所]
 const ENGINES = [
@@ -59,6 +60,7 @@ async function list() {
       return { id: e.id, name: e.name, running: true, voices: sp.map((s) => ({ name: s.name, styles: s.styles.filter((t) => !/sing|frame_decode/.test(t.type || '')).map((t) => ({ id: String(t.id), name: t.name })) })).filter((s) => s.styles.length) };
     } catch { return { id: e.id, name: e.name, running: false, canStart: !!exeOf(e), voices: [] }; }
   }));
+  const yukkuri = aques.voices(); if (yukkuri?.length) all.push({ id: aques.ID, name: aques.NAME, label: 'ゆっくり（AquesTalkPlayer）', running: true, voices: yukkuri });
   const win = await windowsVoices();
   if (win.length) all.push({ id: 'windows', name: 'Windows の声', running: true, voices: win });
   return all.filter((e) => e.running || e.canStart);
@@ -93,7 +95,8 @@ async function synth(o, dir) {
   if (fs.existsSync(out)) return out;
   fs.mkdirSync(dir, { recursive: true });
   const tmp = `${out}.${crypto.randomUUID()}.part`;
-  if (q.engine === 'windows') {
+  if (q.engine === aques.ID) await aques.synth(q, tmp);
+  else if (q.engine === 'windows') {
     const esc = q.text.replace(/[<>&"']/g, (c) => `&#${c.charCodeAt(0)};`), pct = Math.round(q.pitch * 300);
     await powershell('$s.SelectVoice($j.voice);$s.Rate=[int]$j.rate;$s.SetOutputToWaveFile($j.out);$s.SpeakSsml("<speak version=\'1.0\' xmlns=\'http://www.w3.org/2001/10/synthesis\' xml:lang=\'"+$s.Voice.Culture.Name+"\'>"+$j.ssml+"</speak>");$s.Dispose()',
       { voice: q.voice, rate: Math.round(10 * Math.log(q.speed) / Math.log(3)), out: tmp, ssml: pct ? `<prosody pitch="${pct > 0 ? '+' : ''}${pct}%">${esc}</prosody>` : esc });

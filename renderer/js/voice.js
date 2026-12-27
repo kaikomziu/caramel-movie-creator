@@ -25,7 +25,7 @@ export class Voice {
     if (sel.dataset.sig === sig) return;
     sel.dataset.sig = sig; sel.replaceChildren();
     for (const e of this.engines) {
-      const g = document.createElement('optgroup'); g.label = e.name;
+      const g = document.createElement('optgroup'); g.label = e.label || e.name;
       if (!e.running) { if (startable) { g.append(new Option(`${e.name} を起動する`, `start|${e.id}`)); sel.append(g); } continue; }
       for (const v of e.voices) for (const s of v.styles) {
         const key = `${e.id}|${s.id}`;

@@ -571,6 +571,10 @@ function drawCore(g, p, it, q, getImage, z, plain) {
     return;
   }
   place(g);
+  if (g.mark && !fx.glow && !/blur|shadow/.test(fx.filter)) { // 絵が画面のどこに収まるか（モーションブラーが、そこだけを写すのに使う）
+    const m = g.getTransform(), x = -w / 2 - pad, y = -h / 2 - pad, l = [[x, y], [x + fw, y], [x, y + fh], [x + fw, y + fh]], xs = l.map((k) => m.a * k[0] + m.c * k[1] + m.e), ys = l.map((k) => m.b * k[0] + m.d * k[1] + m.f);
+    const a = Math.max(0, Math.floor(Math.min(...xs)) - 2), b = Math.max(0, Math.floor(Math.min(...ys)) - 2); g.mark = [a, b, Math.min(W, Math.ceil(Math.max(...xs)) + 2) - a, Math.min(H, Math.ceil(Math.max(...ys)) + 2) - b];
+  }
   g.imageSmoothingQuality = 'high';
   g.globalAlpha = alpha; g.globalCompositeOperation = op; g.filter = fx.filter;
   g.drawImage(img, -w / 2 - pad, -h / 2 - pad, fw, fh);
@@ -614,13 +618,14 @@ function drawBlur(g, p, it, q, getImage, z) {
   const far = Math.max(Math.hypot(a[0] - b[0], a[1] - b[1]), (Math.abs(a[2] - b[2]) * Math.hypot(s.w, s.h)) / 2, Math.abs(a[3] - b[3]) * r) * q * z;
   if (far < 1) return false; // 動いていないコマはそのまま描く
   const n = Math.min(c.type === 'group' ? 12 : 24, blurMax, Math.max(4, Math.ceil(far / 4)));
-  const sum = layer(g, true), one = layer(g), T = g.getTransform();
+  const sum = layer(g, true), one = layer(g), T = g.getTransform(), full = [0, 0, g.canvas.width, g.canvas.height];
   for (let i = 0; i < n; i++) {
-    one.setTransform(1, 0, 0, 1, 0, 0); one.clearRect(0, 0, one.canvas.width, one.canvas.height); one.setTransform(T);
+    one.setTransform(1, 0, 0, 1, 0, 0); if (i) one.clearRect(...one.mark); one.setTransform(T); one.mark = full;
     const e = at(open * ((i + 0.5) / n - 0.5)), k = ride(one, p, e, q); drawCore(one, p, e, q, getImage, z * k, true);
-    blit(sum, one, { alpha: 1 / n, op: 'lighter' });
+    const [x, y, w, h] = one.mark; if (w <= 0 || h <= 0) { one.mark = [0, 0, 0, 0]; continue; } // 画面の外
+    sum.globalAlpha = 1 / n; sum.globalCompositeOperation = 'lighter'; sum.drawImage(one.canvas, x, y, w, h, x, y, w, h);
   }
-  blit(g, sum, { op: blendOf(c) });
+  one.mark = null; blit(g, sum, { op: blendOf(c) });
   done(sum); done(one);
   return true;
 }

@@ -6,6 +6,7 @@ const links = require('./links');
 const { Obs } = require('./obs');
 const mcp = require('./mcp');
 const voice = require('./voice');
+const aques = require('./aques');
 const { writeSafe } = require('./autosave');
 
 const FILES = { // 書き出す形式: [題名, 選べる形式]
@@ -67,6 +68,12 @@ function init(h) {
 
   // ---- 読み上げソフト
   handle('voice:own', () => S().engines || []);
+  handle('voice:aques', () => ({ exe: aques.find(), voices: aques.voices()?.length || 0 }));
+  handle('voice:aquesPick', async () => {
+    const r = await dialog.showOpenDialog(h.win(), { title: 'AquesTalkPlayer.exe を選ぶ', properties: ['openFile'], filters: [{ name: 'AquesTalkPlayer', extensions: ['exe'] }] }); if (r.canceled) return false;
+    if (!/^aquestalkplayer\.exe$/i.test(path.basename(r.filePaths[0]))) throw new Error('AquesTalkPlayer.exe を選んでください');
+    save({ aques: r.filePaths[0] }); aques.setExe(r.filePaths[0]); return true;
+  });
   handle('voice:exe', async () => { const r = await dialog.showOpenDialog(h.win(), { title: 'エンジンの exe（run.exe など）を選ぶ', properties: ['openFile'], filters: [{ name: 'ソフト', extensions: ['exe'] }] }); return r.canceled ? null : r.filePaths[0]; });
   handle('voice:add', async ({ name, url, exe }) => {
     let u; try { u = new URL(/^https?:/.test(url) ? url : `http://${url}`); } catch { throw new Error('場所の書き方が正しくありません（例: http://127.0.0.1:50021）'); }
@@ -100,7 +107,7 @@ function init(h) {
     return state();
   });
 
-  voice.setOwn(S().engines || []); watch(); start().catch((e) => console.error('AI からの操作を始められません', e.message));
+  voice.setOwn(S().engines || []); aques.setExe(S().aques); watch(); start().catch((e) => console.error('AI からの操作を始められません', e.message));
   return { focus: () => changes.check(), note: (id, file) => changes.note(id, file), stop: () => { changes.stop(); folder.set(null); obs.close(); server?.close(); } };
 }
 module.exports = { init };

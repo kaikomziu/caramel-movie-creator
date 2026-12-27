@@ -117,6 +117,22 @@ async function makeLight(file, dir) {
   fs.renameSync(tmp, out);
   return out;
 }
+// 軽い動画ができるまでの下書き。キーフレームだけを抜き出すので、長い動画でもすぐできる
+async function makeRough(file, dir) {
+  const st = fs.statSync(file), name = `${idOf(file)}-${Math.round(st.mtimeMs)}-${st.size}`, out = path.join(dir, `${name}.rough.mp4`);
+  if (fs.existsSync(path.join(dir, `${name}.mp4`))) { try { fs.rmSync(out, { force: true }); } catch { /* 使用中なら次の機会に */ } return null; } // 軽い動画がもうある
+  if (fs.existsSync(out)) return out;
+  fs.mkdirSync(dir, { recursive: true });
+  const m = await probe(file), tmp = `${out}.part.mp4`;
+  if (m.duration < 10) return null; // 短いものは、軽い動画がすぐできる
+  try {
+    await run('ffmpeg', ['-v', 'error', '-nostdin', '-y', '-threads', '4', '-skip_frame', 'nokey', '-i', file, '-map', `0:${m.videoIndex}`, '-an', '-fps_mode', 'passthrough',
+      '-vf', `scale=-2:'min(360,ih)':flags=fast_bilinear:${m.assume709 ? 'in_color_matrix=bt709:' : ''}out_color_matrix=bt709:out_range=tv,format=yuv420p,setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv`,
+      '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '28', '-g', '1', '-bf', '0', '-threads', '4', '-movflags', '+faststart', tmp]);
+    fs.renameSync(tmp, out);
+  } catch (e) { fs.rmSync(tmp, { force: true, maxRetries: 3 }); throw e; }
+  return out;
+}
 const stopLight = () => lightProc?.kill();
 // 古いものから消して、合計を max バイトまでにする。作りかけも片付ける
 function pruneLight(dir, max) {
@@ -149,4 +165,4 @@ function peaks(file) {
   });
 }
 
-module.exports = { EXTS: [...VIDEO, ...AUDIO, ...IMAGE], findTool, probe, makeProxy, makeLight, stopLight, pruneLight, peaks, kindOf, idOf, run };
+module.exports = { EXTS: [...VIDEO, ...AUDIO, ...IMAGE], findTool, probe, makeProxy, makeLight, makeRough, stopLight, pruneLight, peaks, kindOf, idOf, run };

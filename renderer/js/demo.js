@@ -19,6 +19,13 @@ export function motionScene(id) {
   A.applyMotion(p, c, id, 12);
   return { p, dur };
 }
+// 登場・退場・ずっと動くアニメの見本。id: cin / cout / cloop（全体）、ain / aout / aloop（1 文字ずつ）
+export function showScene(id, value) {
+  const p = blank(), whole = id[0] === 'c', dur = 72, pad = 8;
+  const c = whole ? shape(p, 'star', 0, { w: 120, h: 120 }) : Object.assign(M.addText(p, 0, 0), { text: 'キャラメル', size: 62 });
+  Object.assign(c, { start: /in$/.test(id) ? pad : 0, dur: /loop$/.test(id) ? dur : dur - pad, [id]: value });
+  return { p, dur };
+}
 export function transScene(type, side) {
   const p = blank(), t = { type, dur: 22 }, a = deco(p, 'stripe', 0, 32, '#d68534', '#f3dcc0');
   if (side === 'tout') { a.dur = 46; a.tout = t; return { p, dur: 56 }; }

@@ -62,6 +62,7 @@ function setupProtocol() {
     const m = /^\/media\/([0-9a-f]+)$/.exec(p);
     if (m) return playable.has(m[1]) ? serveFile(playable.get(m[1]).file, req) : new Response('', { status: 404 });
     const lt = /^\/light\/([0-9a-f]+)$/.exec(p);
+    if (lt && /[?&]rough/.test(req.url)) return playable.get(lt[1])?.rough ? serveFile(playable.get(lt[1]).rough, req) : new Response('', { status: 404 });
     if (lt) return playable.get(lt[1])?.light ? serveFile(playable.get(lt[1]).light, req) : new Response('', { status: 404 });
     if (p === '/fonts/list') return Response.json(fonts.list());
     const ft = /^\/fonts\/([0-9a-f]+\.(?:ttf|otf))$/.exec(p);
@@ -88,7 +89,7 @@ function buildMenu() {
     { label: '追加', submenu: [it('テキスト', 'addText', 'T'), it('カメラ', 'addCamera', 'C'), it('調整レイヤー', 'addAdjust', 'A'), it('粒（紙吹雪・雪など）...', 'addParticle'), it('音の波形', 'addWave'), it('背景・飾り...', 'addDeco'), it('絵の切り替え...', 'addFlip'), it('コマ描き', 'drawCels', 'D'), it('セリフ', 'voice', 'V'), it('台本からセリフ...', 'script'), it('マイクで録音...', 'mic', 'R'), it('自動字幕...', 'caption'), it('字幕の表', 'subs', 'Ctrl+B'), sep, it('フォント...', 'fonts'), sep, it('キーフレーム', 'key', 'K')] },
     { label: '表示', submenu: [it('タイムラインを拡大', 'zoomIn', 'Ctrl+Plus'), it('タイムラインを縮小', 'zoomOut', 'Ctrl+-'), it('全体を表示', 'zoomFit', 'Ctrl+0'), it('吸い付き', 'snap', 'N'), it('ガイド線・方眼', 'guides', 'H'), it('ガイドの種類...', 'guideMenu'), sep, it('範囲の始まりをここに', 'rangeIn', 'I'), it('範囲の終わりをここに', 'rangeOut', 'O'), it('範囲を消す', 'rangeOff', 'Shift+I'), it('くり返し再生', 'loop', 'L'), sep, it('目印を付ける / 直す...', 'mark', 'P'), it('前の目印へ', 'prevMark', 'Shift+↑'), it('次の目印へ', 'nextMark', 'Shift+↓'), sep, it('左のパネル', 'foldL'), it('設定のパネル', 'foldR'), it('パネルの広さを元に戻す', 'resetPanels'), sep, { label: '全画面', role: 'togglefullscreen' }] },
     { label: '連携', submenu: [it('AviUtl2 へ書き出す...', 'toAviutl'), it('AviUtl2 から読み込む...', 'fromAviutl'), sep, it('DaVinci Resolve などへ書き出す（FCPXML）...', 'toFcpxml'), it('DaVinci Resolve などから読み込む（FCPXML）...', 'fromFcpxml'), sep, it('字幕を書き出す（SRT）...', 'toSrt'), it('字幕を読み込む（SRT）...', 'fromSrt'), sep,
-      it('外部ソフトで編集...', 'apps'), it('フォルダーの見張り...', 'watch'), it('OBS と連携...', 'obs'), it('読み上げソフトを足す...', 'engines'), sep, it('AI から操作（MCP）...', 'ai')] },
+      it('外部ソフトで編集...', 'apps'), it('フォルダーの見張り...', 'watch'), it('OBS と連携...', 'obs'), it('ゆっくりの声を使う...', 'yukkuri'), it('読み上げソフトを足す...', 'engines'), sep, it('AI から操作（MCP）...', 'ai')] },
     { label: '音', submenu: [it('音量をそろえる', 'loud'), it('声のときに曲を下げる', 'duck'), it('ノイズを減らす...', 'noise')] },
     { label: '設定', submenu: [it('プロジェクトの設定...', 'settings'), it('拍（BPM）...', 'beat', 'B')] },
     { label: 'その他', submenu: [it('操作方法', 'help', 'F1'), { label: '「プログラムから開く」に出す', type: 'checkbox', enabled: canRegister, checked: canRegister && settings.openWith !== 'off',
@@ -206,6 +207,16 @@ handle('media:light', (id, turn) => {
     return `/light/${id}${cur.ver ? `?v=${cur.ver}` : ''}`;
   });
   lightLine = r.catch(() => {});
+  return r;
+});
+let roughLine = Promise.resolve();
+handle('media:rough', (id, turn) => {
+  const r = roughLine.then(async () => {
+    const cur = playable.get(id); if (!cur || job || turn < lightTurn) return null;
+    cur.rough = await media.makeRough(cur.orig, lightDir());
+    return cur.rough && `/light/${id}?rough${cur.ver ? `&v=${cur.ver}` : ''}`;
+  });
+  roughLine = r.catch(() => {});
   return r;
 });
 handle('media:peaks', (file) => media.peaks(file));

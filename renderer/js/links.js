@@ -124,6 +124,18 @@ export function initLinks(h) {
   }
   cmc.call('obs:get').then((s) => { obs = s; drawObs(); });
 
+  // ---- ゆっくりの声
+  async function yukkuriDialog() {
+    const page = 'https://www.a-quest.com/products/aquestalkplayer.html';
+    show(`<h2>ゆっくりの声を使う</h2><div class="body"><p style="margin-top:0">株式会社アクエストの公式アプリ「AquesTalkPlayer」を CMC から呼び出して、「れいむ」「まりさ」などの声で読み上げます。</p>
+      <ol><li>下のページから AquesTalkPlayer をダウンロードして、展開する<div class="inline"><input id="pg" readonly value="${page}" aria-label="配布ページ"><button id="cp">コピー</button></div></li><li>展開した中の AquesTalkPlayer.exe を選ぶ<div class="inline"><span id="ex" class="grow note"></span><button id="px">選ぶ</button></div></li></ol>
+      <p><b>無料で使えるのは、個人の非営利だけです。</b>収益化した動画や仕事で使うときは、アクエストの使用ライセンスを買う必要があります。</p>
+      <p class="note">声はプリセットの数だけ出ます。AquesTalkPlayer でプリセットを足すと、CMC にも出ます。CMC は株式会社アクエストとは関係のない非公式のソフトです。</p><div class="err" id="er"></div></div><div class="btns"><button class="primary" data-close>閉じる</button></div>`);
+    const draw = async () => { const s = await cmc.call('voice:aques'); $('#ex').textContent = s.voices ? `使えます（${s.voices} 種類の声）: ${s.exe}` : s.exe ? `声の一覧を読めません: ${s.exe}` : 'まだ選んでいません'; };
+    $('#cp').onclick = () => { $('#pg').select(); document.execCommand('copy'); $('#cp').textContent = 'コピーしました'; };
+    $('#px').onclick = async () => { fail(); try { if (await cmc.call('voice:aquesPick')) { await app.voice.load(); await draw(); } } catch (e) { fail(e); } };
+    await draw();
+  }
   // ---- 読み上げソフト
   async function enginesDialog() {
     let exe = null;
@@ -151,5 +163,5 @@ export function initLinks(h) {
 
   cmc.onChanged((id) => h.renewMedia(id)); cmc.onNew((files) => h.importFiles(files).then((l) => { if (l.length) say(`見張っているフォルダーから ${l.length} 個を素材に入れました`); }));
   loadApps();
-  return { menuFor, importFrom, tool, acts: { toAviutl: () => exportTo('aviutl'), fromAviutl: () => importFrom('aviutl'), toFcpxml: () => exportTo('fcpxml'), fromFcpxml: () => importFrom('fcpxml'), toSrt: () => exportTo('srt'), fromSrt: () => importFrom('srt'), apps: appsDialog, watch: watchDialog, obs: obsDialog, engines: enginesDialog, ai: aiDialog } };
+  return { menuFor, importFrom, tool, acts: { toAviutl: () => exportTo('aviutl'), fromAviutl: () => importFrom('aviutl'), toFcpxml: () => exportTo('fcpxml'), fromFcpxml: () => importFrom('fcpxml'), toSrt: () => exportTo('srt'), fromSrt: () => importFrom('srt'), apps: appsDialog, watch: watchDialog, obs: obsDialog, engines: enginesDialog, yukkuri: yukkuriDialog, ai: aiDialog } };
 }

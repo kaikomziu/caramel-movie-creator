@@ -3,6 +3,7 @@ import * as M from './model.js';
 import { Player } from './player.js';
 import { Timeline } from './timeline.js';
 import * as A from './anim.js';
+import { CIN } from './clipanim.js';
 import { Props, propNames } from './props.js';
 import { Panels } from './panels.js';
 import { Palette, COMMANDS } from './palette.js';
@@ -124,7 +125,8 @@ const lighting = new Set();
 function loadLight(m) {
   if (m.kind !== 'video' || m.missing || lighting.has(m.id)) return;
   lighting.add(m.id);
-  cmc.call('media:light', m.id, app.epoch).then((u) => { if (u) player.lights.set(m.id, u); else lighting.delete(m.id); }, () => {}); // 作れなくても、元の動画で動く
+  cmc.call('media:rough', m.id, app.epoch).then((u) => { if (u && lighting.has(m.id) && !player.lights.has(m.id)) player.roughs.set(m.id, u); }, () => {}); // 先に、キーフレームだけの下書き
+  cmc.call('media:light', m.id, app.epoch).then((u) => { if (u) { if (player.roughs.delete(m.id)) player.dropLite(m.id); player.lights.set(m.id, u); } else lighting.delete(m.id); }, () => {}); // 作れなくても、元の動画で動く
 }
 function loadPeaks(m) {
   if (!m.hasAudio || app.peaks.has(m.id)) return;
@@ -753,6 +755,7 @@ const palette = new Palette(() => {
   for (const [k, v] of Object.entries(PARTICLES)) l.push({ id: `pt:${k}`, name: v.name, kind: '粒', words: '追加 パーティクル', run: put(() => M.addParticle(app.project, k, player.frame, freeTop())) });
   if (!c) return l;
   for (const [k, [name]] of Object.entries(A.MOTIONS)) if (M.kindOf(app.project, c) !== 'audio' && A.motionFits(k, c)) l.push({ id: `motion:${k}`, name, kind: '動き', words: 'アニメ', run: () => document.querySelector(`[data-motion="${k}"]`).click() });
+  if (M.kindOf(app.project, c) !== 'audio' && c.type !== 'camera' && c.type !== 'adjust') for (const [side, i, kind] of [['in', 0, '登場'], ['out', 1, '退場']]) for (const [k, v] of Object.entries(CIN)) l.push({ id: `show:${side}:${k}`, name: v[i], kind, words: 'アニメ 演出', low: true, run: () => { props.tab('motion'); document.querySelector(`#motionSide [data-side=${side}]`).click(); document.querySelector(`[data-show=c${side}] [data-type=${k}]`).click(); } });
   for (const [k, name] of Object.entries(A.TRANS)) l.push({ id: `trans:${k}`, name, kind: '切り替え', words: 'トランジション', run: () => { props.tab('trans'); document.querySelector(`[data-trans="${k}"]`).click(); } });
   for (const [name, sec] of propNames(app.project, c)) l.push({ id: `prop:${sec}/${name}`, name: name === sec ? name : `${name}（${sec}）`, kind: '設定', low: true, run: () => { app.panels.open('r'); props.find(name); } });
   return l;

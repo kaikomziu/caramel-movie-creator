@@ -22,11 +22,15 @@ export async function exportAndCompare(e, w, mp4, step = 2, limit = 6) {
   for (let f = 0; f < frames; f += step) {
     await ev((n) => { __cmc.player.drawnFrame = -1; __cmc.player.seek(n); }, f);
     await w.waitForFunction((n) => __cmc.player.drawnFrame === n, f, { polling: 10 });
-    const b = Buffer.from(await ev(([W, H]) => { const c = new OffscreenCanvas(W, H), g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(document.getElementById('screen'), 0, 0, W, H); const d = g.getImageData(0, 0, W, H).data; let t = ''; for (let i = 0; i < d.length; i += 8192) t += String.fromCharCode(...d.subarray(i, i + 8192)); return btoa(t); }, [W, H]), 'base64');
+    const look = async () => Buffer.from(await ev(([W, H]) => { const c = new OffscreenCanvas(W, H), g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(document.getElementById('screen'), 0, 0, W, H); const d = g.getImageData(0, 0, W, H).data; let t = ''; for (let i = 0; i < d.length; i += 8192) t += String.fromCharCode(...d.subarray(i, i + 8192)); return btoa(t); }, [W, H]), 'base64');
+    const b = await look();
     if (step === 1) seen.push(b);
     let d = 0; const o = f * W * H * 4; for (let i = 0; i < b.length; i++) if (i % 4 !== 3) d += Math.abs(b[i] - raw[o + i]); d /= W * H * 3;
     if (d > worst[0]) { worst = [d, f]; fs.writeFileSync(`${mp4}.rgba`, Buffer.concat([b, raw.subarray(o, o + W * H * 4)])); }
-    if (d > limit) bad.push(`${f}:${d.toFixed(1)}`);
+    if (d > limit) { // 待てば合うのか（読むのが早すぎただけか）も書いておく
+      await w.waitForTimeout(500); const c = await look(); let e = 0; for (let i = 0; i < c.length; i++) if (i % 4 !== 3) e += Math.abs(c[i] - raw[o + i]);
+      bad.push(`${f}:${d.toFixed(1)}（0.5 秒後 ${(e / (W * H * 3)).toFixed(1)}）`);
+    }
   }
   if (worst[0]) ff('-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${W}x${H * 2}`, '-i', `${mp4}.rgba`, `${mp4}.worst.png`);
   console.log(`   いちばん違うコマ ${worst[1]}: 平均差 ${worst[0].toFixed(2)} / 255`, bad.join(' '));

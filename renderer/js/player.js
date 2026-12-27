@@ -23,6 +23,7 @@ export class Player {
     this.bad = new Set();
     this.volume = 1;
     this.lights = new Map(); // 素材 id → 軽い動画の URL（用意できたものだけ）
+    this.roughs = new Map(); // 素材 id → 下書き（キーフレームだけ）の URL。軽い動画ができるまで、ドラッグ中だけ使う
     this.lites = new Map(); // 素材 id → 軽い動画の要素。時間を動かしている間だけ使う
     this.stale = true;
   }
@@ -68,12 +69,14 @@ export class Player {
     el.preload = 'auto'; el.muted = true;
     L = { el, want: -1 };
     for (const ev of ['loadeddata', 'seeked']) el.addEventListener(ev, () => { L.fresh = true; this.stale = true; });
-    el.addEventListener('error', () => { if (L.gone) return; this.lights.delete(m.id); this.dropLite(m.id); this.stale = true; }); // だめなら元の動画だけで続ける
-    el.src = this.lights.get(m.id);
+    el.addEventListener('error', () => { if (L.gone) return; this.lights.delete(m.id); this.roughs.delete(m.id); this.dropLite(m.id); this.stale = true; }); // だめなら元の動画だけで続ける
+    el.src = this.lights.get(m.id) || this.roughs.get(m.id);
     this.lites.set(m.id, L);
     if (this.lites.size > 4) this.dropLite(this.lites.keys().next().value);
     return L;
   }
+  // 下書きを使うとき。絵が数秒おきにしか変わらないので、速く動かしている間だけ
+  sketch(m) { return this.scrub && this.pace > 30 && this.roughs.has(m.id); }
   dropLite(id) { const L = this.lites.get(id); if (!L) return; L.gone = true; this.lites.delete(id); L.el.removeAttribute('src'); L.el.load(); }
   // 頭出しが終わったコマを写しておく。次の頭出しを始めると絵が消えるので、その前に呼ぶ
   grab() {
@@ -133,9 +136,9 @@ export class Player {
   }
   el(c, p) { return this.pool.get(this.runMap(p).get(c.id)?.id); }
   // 素材のファイルの中身が変わったとき
-  renew(id) { for (const [k, it] of [...this.pool]) if (it.m === id) this.drop(k); this.dropLite(id); this.lights.delete(id); this.images.delete(id); this.bad.delete(id); this.stale = true; }
+  renew(id) { for (const [k, it] of [...this.pool]) if (it.m === id) this.drop(k); this.dropLite(id); this.lights.delete(id); this.roughs.delete(id); this.images.delete(id); this.bad.delete(id); this.stale = true; }
   // 素材を差し替えたとき・プロジェクトを開いたとき
-  reset() { for (const id of [...this.pool.keys()]) this.drop(id); for (const id of [...this.lites.keys()]) this.dropLite(id); this.images.clear(); this.bad.clear(); this.stale = true; }
+  reset() { for (const id of [...this.pool.keys()]) this.drop(id); for (const id of [...this.lites.keys()]) this.dropLite(id); this.roughs.clear(); this.images.clear(); this.bad.clear(); this.stale = true; }
 
   play() {
     const p = this.project();
@@ -158,13 +161,14 @@ export class Player {
     this.cb.onState(false);
   }
   seek(f) {
-    this.frame = Math.max(0, Math.round(f));
+    const from = this.frame; this.frame = Math.max(0, Math.round(f));
     this.t0 = performance.now(); this.f0 = this.frame;
     this.stale = true; this.jump = true;
     // 続けて動かしている間は「ドラッグ中」。手が止まったら、元の動画でそのコマを正確に出す
     if (!this.playing) {
       const now = performance.now();
       if (this.exact) this.scrub = false; else if (now - (this.sought ?? -1e9) < 200) this.scrub = true; // exact: 正確なコマを待っている間は、軽い絵でつながない
+      const gap = now - (this.sought ?? -1e9); this.pace = gap < 200 ? (this.pace || 0) * 0.7 + (Math.abs(this.frame - from) / this.project().fps / Math.max(gap, 4)) * 300 : 0; // 1 秒に何秒ぶん動かしているか
       this.sought = now;
       clearTimeout(this.rest); this.rest = setTimeout(() => { if (this.scrub) { this.scrub = false; this.stale = true; } }, 120);
     }
@@ -211,7 +215,7 @@ export class Player {
       if (this.playing && steps(c, m)) { this.step(p, id, c, m, on, used, near); continue; }
       near.add(id);
       if (!this.playing && m.kind === 'audio') { this.pool.get(id)?.el.pause(); continue; }
-      if (!this.playing && on && m.kind === 'video' && this.lights.has(m.id) && !used.has(m.id)) {
+      if (!this.playing && on && m.kind === 'video' && (this.lights.has(m.id) || this.sketch(m)) && !used.has(m.id)) {
         used.add(m.id);
         const L = this.lite(m), t = Math.min(m.duration - 0.01, srcTime(p, c, f - c.start) + LATE / Math.max(p.fps, m.fps || 0));
         L.goal = t;
@@ -297,7 +301,7 @@ export class Player {
         if (!this.playing) return; continue;
       }
       if (k === 'video' && !this.playing) {
-        const id = this.runMap(p).get(c.id)?.id, it = this.pool.get(id), L = this.lites.get(m.id)?.clip === id ? this.lites.get(m.id) : null;
+        const id = this.runMap(p).get(c.id)?.id, it = this.pool.get(id), L = this.lites.get(m.id)?.clip === id && (this.lights.has(m.id) || this.sketch(m)) ? this.lites.get(m.id) : null;
         if (ready(it) && !(this.scrub && L)) { pics.set(c.id, it.el); continue; }
         rough = true;
         const pic = ready(L) ? L.el : this.scrub && [L, it].find((o) => o?.still && o.stillClip === id)?.still;
