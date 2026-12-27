@@ -1,6 +1,8 @@
 // ほかのソフトから読んだもの（item）を、クリップにする。aviutl.js と fcpxml.js が同じ形で返す
 // item: { kind: video/audio/image/text/shape, file, start, dur（フレーム）, layer, in（秒）, speed, native（拡大率 100% = 素材の元の大きさ）, set: { 項目: 値 }, keys: { 項目: [{ t, v, e }] } }
+import { hasRuby } from './ruby.js';
 import * as M from './model.js';
+import { graded } from './grade.js';
 import { FPS_LIST } from './model.js';
 
 // ふつうのフレームレートでないときは、いちばん近いものに直す。時刻も合わせて変える
@@ -66,6 +68,6 @@ export function noteLost(L, c, also = []) {
   say('速度カーブ', c.curve); say('登場・退場などのアニメ', c.cin || c.cout || c.cloop || c.ain || c.aout || c.aloop); say('切り替え', (c.tin && c.tin.type !== 'fade') || (c.tout && c.tout.type !== 'fade'));
   say('フェード', c.tin?.type === 'fade' || c.tout?.type === 'fade');
   say('立体と変形', has('rx', 'ry', 'qx0', 'qy0', 'qx1', 'qy1', 'qx2', 'qy2', 'qx3', 'qy3')); say('動く効果', has('fxGl', 'fxRgb', 'fxWave', 'fxVhs', 'fxZoom', 'fxSpin', 'fxDir', 'fxTwist', 'fxBulge', 'fxNoise', 'fxVig')); say('残像・連続複製', has('ecN') || (c.rpN ?? 1) > 1 || c.keys?.rpN);
-  say('自動のゆれ・音への反応', has('wx', 'wy', 'wr', 'ws', 'wo', 'auS', 'auY', 'auX', 'auR', 'auG', 'auB', 'auO')); noteSound(L, c); say('一時停止', c.frz); say('マスク', c.mask); say('クリッピング', c.matte); say('髪揺れ', c.sway?.length); say('線のぷるぷる', c.boil); say('クロマキー', c.chroma); say('モーションブラー', c.mblur);
-  say('ぼかし・モザイク', has('blur', 'mosaic')); say('光・影', has('glow', 'shadow')); say('色の調整', ['bright', 'contrast', 'sat'].some((k) => (c[k] ?? 100) !== 100 || c.keys?.[k]) || has('hue')); say('反転', c.flipH || c.flipV); say('切り抜き・角の丸み', has('cropL', 'cropR', 'cropT', 'cropB', 'radius'));
+  say('自動のゆれ・音への反応', has('wx', 'wy', 'wr', 'ws', 'wo', 'auS', 'auY', 'auX', 'auR', 'auG', 'auB', 'auO')); noteSound(L, c); say('一時停止', c.frz); say('マスク', c.mask); say('親子付け', c.rig); say('クリッピング', c.matte); say('髪揺れ', c.sway?.length); say('線のぷるぷる', c.boil); say('クロマキー', c.chroma); say('モーションブラー', c.mblur);
+  say('ぼかし・モザイク', has('blur', 'mosaic')); say('光・影', has('glow', 'shadow')); say('色の調整', ['bright', 'contrast', 'sat'].some((k) => (c[k] ?? 100) !== 100 || c.keys?.[k]) || has('hue') || graded(c)); say('ふりがな', (c.type === 'text' || c.type === 'voice') && hasRuby(c.text)); say('文字の飾り（グラデーション・2 本目からの縁）', c.tg2 || has('st2W', 'st3W')); say('反転', c.flipH || c.flipV); say('切り抜き・角の丸み', has('cropL', 'cropR', 'cropT', 'cropB', 'radius'));
 }

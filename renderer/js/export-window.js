@@ -1,5 +1,6 @@
 // 書き出し用の隠れた画面。ffmpeg で素材をコマに分け、プレビューと同じ合成処理で描いてエンコーダーへ渡す
 import { renderFrame } from './compositor.js';
+import { bosses, grow } from './rig.js';
 import { valueAt, itemsAt, flat, extOf } from './anim.js';
 import { YuvReader } from './yuv.js';
 import { spectra, needsSound, heard } from './sound.js';
@@ -60,7 +61,8 @@ async function compose({ project: p, chunk, stdin, start, part, frameArgs, stopI
   const most = (c, id) => Math.max(valueAt(c, id, 0), ...(c.keys?.[id] || []).map((q) => q.v), c.rep?.[id] ? valueAt(c, id, c.dur + extOf(p, c)) : 0);
   const peak = (c) => (most(c, 'scale') / 100) * (c.keys?.scale ? 1.1 : 1) * (1 + most(c, 'ws') / 100) * (1 + Math.max(0, most(c, 'auS')) / 100);
   // グループで大きくされるぶんも見込んで、読み込む細かさを決める
-  const zoom = (c) => { let k = 1; for (let id = c.parent; id;) { const gs = p.clips.filter((q) => q.gid === id); k *= Math.max(1, ...gs.map(peak)); id = gs[0]?.parent; } return k * near(c); };
+  const zoom = (c) => { let k = 1; for (let id = c.parent; id;) { const gs = p.clips.filter((q) => q.gid === id); k *= Math.max(1, ...gs.map(peak)); id = gs[0]?.parent; } return k * near(c) * ride(c); };
+  const ride = (c) => { let k = 1, m = c; for (const b of bosses(p, c)) { k *= grow(m.rig.m) * peak(b); m = b; } return Math.max(1, k); }; // 親が大きくなるぶん
   // カメラで寄るぶん
   const cams = Math.max(1, ...p.clips.filter((c) => c.type === 'camera').map((c) => peak(c)));
   const near = (c) => { let o = c; for (let g; (g = p.clips.find((q) => q.type === 'group' && q.gid === o.parent));) o = g; return cams ** (Math.max(valueAt(o, 'cam', 0), ...(o.keys?.cam || []).map((q) => q.v)) / 100); };

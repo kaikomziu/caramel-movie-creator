@@ -3,6 +3,9 @@ import * as M from './model.js';
 import * as A from './anim.js';
 import { BLENDS, centerOf } from './compositor.js';
 import { SPOTS, hasAnchor, setAnchor, hold } from './anchor.js';
+import { detach } from './rig.js';
+import { putRuby } from './ruby.js';
+import { ToneBox } from './tonebox.js';
 import { openFontPick } from './fontpick.js';
 import * as T from './textanim.js';
 import * as C from './clipanim.js';
@@ -30,7 +33,8 @@ const HEAR = [['select', 'auBand', '聞く音', names(HEARS)], ['aulayer', 'auLa
 // [見出し, 対象の種類, 行]。文字列はキーフレームを打てる項目、配列は [種類, 項目, 名前, 選択肢]
 const SECTIONS = [
   ['セリフ', ['voice'], [['voice', 'voice', '話し手'], ['vnum', 'speed', '話す速さ', [0.5, 2, 0.05, 1]], ['vnum', 'pitch', '声の高さ', [-0.15, 0.15, 0.01, 0]], ['vnum', 'inton', '抑揚', [0, 2, 0.05, 1]], ['line', 'yomi', '読み', '空なら文字のとおりに読む'], ['checks', '', '', [['sub', '字幕を出す']]], ['button', 'sameLook', 'この見た目を、この話し手の全セリフに使う']]],
-  ['テキスト', ['text', 'voice'], [['area', 'text', '文字'], ['font', 'font', 'フォント'], ['button', 'fonts', 'フォントを増やす...'], ['checks', '', '', [['bold', '太字'], ['italic', '斜体']]], 'size', ['color', 'color', '文字の色'], 'strokeW', ['color', 'stroke', '縁の色'], ['optcolor', 'bg', '背景の色', '#000000'], ['select', 'align', 'そろえ', { left: '左', center: '中央', right: '右' }], 'spacing', 'line', 'wrap', 'reveal', ['button', 'burst', '文字をばらす...']]],
+  ['テキスト', ['text', 'voice'], [['area', 'text', '文字'], ['ruby', 'ruby', 'ふりがな ルビ 読み'], ['font', 'font', 'フォント'], ['button', 'fonts', 'フォントを増やす...'], ['checks', '', '', [['bold', '太字'], ['italic', '斜体']]], 'size', ['color', 'color', '文字の色'], 'strokeW', ['color', 'stroke', '縁の色'], ['optcolor', 'bg', '背景の色', '#000000'], ['select', 'align', 'そろえ', { left: '左', center: '中央', right: '右' }], 'spacing', 'line', 'wrap', 'reveal', ['button', 'burst', '文字をばらす...']]],
+  ['文字の飾り', ['text', 'voice'], [['preset', 'letter', 'ひな形'], ['optcolor', 'tg2', 'グラデーション', '#ff8a3c'], ['optcolor', 'tg3', '間の色', '#ffd24d'], 'tgA', 'st2W', ['color', 'st2', '2 本目の縁の色'], 'st3W', ['color', 'st3', '3 本目の縁の色', '#000000'], ['button', 'textFill', '文字の中に絵や動画を入れる...'], 'rubyS']],
   ['文字のアニメ', ['text', 'voice'], [['tanim', 'ain', '出るとき'], ['tanim', 'aout', '消えるとき'], ['tanim', 'aloop', 'ずっと']]],
   ['図形', ['shape'], [['select', 'shape', '形', M.SHAPES], 'w', 'h', ['optcolor', 'fill', '塗りの色', '#d68534'], 'strokeW', ['color', 'stroke', '線の色'], 'radius']],
   ['立ち絵（PSD）', ['psd'], [['face']]],
@@ -43,6 +47,8 @@ const SECTIONS = [
   ['髪揺れ・なびき', SWAY_KINDS, [['sway'], 'swA', 'swW', ['note', '', '強さと風は、◆ で途中から変えられます']]],
   ['登場・退場のアニメ', VIS, [['tanim', 'cin', '登場'], ['tanim', 'cout', '退場'], ['tanim', 'cloop', 'ずっと']]],
   ['位置と大きさ', VIS, ['x', 'y', 'scale', 'rotation', ['anchor', 'anchor', 'アンカー', { a: 'アンカーポイント 回転と拡大の中心 支点 回転軸 ピボット' }], 'anX', 'anY', 'opacity', ['checks', '', '', [['flipH', '左右反転'], ['flipV', '上下反転']]], ['select', 'blend', '重ね方', BLENDS]]],
+  ['そろえる・並べる', VIS, [['aligns', 'aligns', '左 右 上 下 真ん中 等間隔 整列']]],
+  ['親子付け', VIS, [['rig', 'rig', '親 一緒に動かす 付ける']]],
   ['立体と変形', VIS, [['preset', 'solid', 'ひな形'], 'rx', 'ry', 'persp', ['button', 'bend', '四隅をプレビューで動かす'], ['note', '', '角を Ctrl+ドラッグでも変形できます'], 'qx0', 'qy0', 'qx1', 'qy1', 'qx2', 'qy2', 'qx3', 'qy3']],
   ['動く効果', [...VIS, 'adjust'], [['preset', 'fx', 'ひな形'], 'fxGl', 'fxRgb', 'fxWave', 'fxWaveL', 'fxWaveS', 'fxVhs', 'fxZoom', 'fxSpin', 'fxDir', 'fxDirA', 'fxTwist', 'fxBulge', 'fxNoise', 'fxVig']],
   ['線のぷるぷる', BOIL_KINDS, [['checks', '', '', [['boil', '手描きの線のように揺らす']]], 'blA', 'blF', ['plain', 'blN', '切り替え (コマ)', [1, 60, 1, stepOf]], ['note', '', '「切り替え」のコマ数ごとに形が変わります。小さいほど、せわしなく揺れます。元の画像ファイルは変わりません']]],
@@ -61,10 +67,10 @@ const SECTIONS = [
   ['声のときに下げる', ['video', 'audio'], [['plain', 'duck', '下げる量 (dB)', [0, 40, 1, 0]], ['voices', 'duckBy', '合わせる声'], ['note', '', '声やセリフが鳴っている間だけ、この音を下げます。0 なら下げません（12 くらいがふつう）']]],
   ['速度カーブ', ['video', 'audio'], [['curve']]],
   ['マスク', VIS, [['select', 'mask', '形', { '': 'なし', ...SOLID, path: '自由な形' }], ['button', 'drawMask', '形をプレビューに描く'], ['checks', '', '', [['maskInv', '内側を消す']]], 'maskX', 'maskY', 'maskW', 'maskH', 'maskR', 'maskF']],
-  ['クリッピング', VIS, [['checks', '', '', [['matte', '下のオブジェクトの形で切り抜く']]], ['checks', '', '', [['matteInv', '反転（形の外側だけ出す）'], ['matteL', '明るさで切り抜く（白 = 出る・黒 = 消える）']]], ['checks', '', '', [['matteHide', '土台は出さない（形だけ使う）']]], ['note', '', '何枚も続けて重ねると、全部が同じ土台で切り抜かれます']]],
+  ['クリッピング', VIS, [['checks', '', '', [['matte', '下のオブジェクトの形で切り抜く']]], ['checks', '', '', [['matteInv', '反転（形の外側だけ出す）'], ['matteL', '明るさで切り抜く（白 = 出る・黒 = 消える）']]], ['checks', '', '', [['matteHide', '土台は出さない（形だけ使う）'], ['matteInk', '下が文字なら、塗りの所だけ（縁を残す）']]], ['note', '', '何枚も続けて重ねると、全部が同じ土台で切り抜かれます']]],
   ['モーションブラー', [...VIS, 'camera'], [['checks', '', '', [['mblur', '動きに合わせてぶれさせる']]], 'mb']],
   ['切り抜き', [...MEDIA, 'flip', 'text'], ['cropL', 'cropR', 'cropT', 'cropB', 'radius']],
-  ['色', [...VIS, 'adjust'], ['bright', 'contrast', 'sat', 'hue']],
+  ['色', [...VIS, 'adjust'], [['preset', 'grade', 'ひな形'], 'bright', 'contrast', 'sat', 'hue', 'temp', 'tint', ['note', '', '色温度は − で青く、＋ で黄色く。色かぶりは − で緑、＋ で桃色に'], 'shLift', 'hiLift', 'vib', 'fade', ['tone', 'tone', 'トーンカーブ'], ['lut', 'lut', 'LUT ルック キューブ cube'], 'lutA']],
   ['効果', VIS, ['blur', 'glow', 'shadow', ['color', 'shadowColor', '影の色', '#000000'], 'shadowD', 'shadowB']],
   ['モザイク', ['adjust', ...MEDIA, 'flip', 'text', 'shape', 'voice'], ['mosaic']],
   ['クロマキー（色を消す）', [...MEDIA, 'flip'], [['optcolor', 'chroma', '消す色', '#00ff00'], 'keyTol', 'keySoft']],
@@ -73,10 +79,10 @@ const SECTIONS = [
 // 設定欄のタブ。GROUP にない見出しは「基本」に入る
 const TABS = { base: '基本', move: '動き', fx: '効果', snd: '音・速さ', all: 'すべて' };
 const GROUP = Object.fromEntries(Object.entries({
-  move: ['文字のアニメ', '髪揺れ・なびき', '登場・退場のアニメ', '残像', '音に合わせて動かす', '自動のゆれ', 'カメラのゆれ', '奥行き（カメラ）', 'モーションブラー'],
+  move: ['文字のアニメ', '髪揺れ・なびき', '登場・退場のアニメ', '残像', '音に合わせて動かす', '自動のゆれ', 'カメラのゆれ', '奥行き（カメラ）', 'モーションブラー', '親子付け'],
   fx: ['立体と変形', '線のぷるぷる', '動く効果', '連続複製', 'マスク', 'クリッピング', 'ぼかし・光', 'かける範囲', '色', '効果', 'モザイク', 'クロマキー（色を消す）'], snd: ['音', '音と速さ', '声のときに下げる', '速度カーブ'],
 }).flatMap(([g, l]) => l.map((n) => [n, g])));
-const PLUS = new Set([...Object.keys(GROUP), '位置と大きさ', '切り抜き', 'カメラ']); // 印と「元に戻す」を付ける見出し（中身そのものの欄には付けない）
+const PLUS = new Set([...Object.keys(GROUP), '位置と大きさ', '切り抜き', 'カメラ', 'そろえる・並べる', '親子付け', '文字の飾り']); // 印と「元に戻す」を付ける見出し（中身そのものの欄には付けない）
 const words = (r) => (typeof r === 'string' ? A.PROPS[r][0] : [r[2], ...(r[0] === 'checks' ? r[3].map((k) => k[1]) : r[0] === 'preset' ? Object.values(PRESETS[r[1]].list).map((v) => v[0]) : r[3] && typeof r[3] === 'object' && !Array.isArray(r[3]) ? Object.values(r[3]) : [])].join(' '));
 // その行を、はじめの値から変えているか
 function rowUsed(c, r) {
@@ -87,11 +93,14 @@ function rowUsed(c, r) {
   if (type === 'select') return !!c[id] && c[id] !== Object.keys(opt)[0];
   if (type === 'speed') return (c.speed || 1) !== 1;
   if (type === 'plain') return typeof opt[3] === 'function' ? c[id] !== undefined : (c[id] ?? opt[3]) !== opt[3];
-  return type === 'sway' ? !!c.sway?.length : type === 'curve' ? !!c.curve : type === 'tanim' || type === 'optcolor' ? !!c[id] : false;
+  return type === 'tone' || type === 'lut' ? !!c[id] : type === 'rig' ? !!c.rig : type === 'sway' ? !!c.sway?.length : type === 'curve' ? !!c.curve : type === 'tanim' || type === 'optcolor' ? !!c[id] : false;
 }
+let backAt = 0; // 親から外すときに、見た目を残すコマ
 function rowBack(p, c, r) {
   if (typeof r === 'string') { for (const k of ['keys', 'rep']) if (c[k]?.[r]) { c[k] = { ...c[k] }; delete c[k][r]; if (!Object.keys(c[k]).length) delete c[k]; } c[r] = A.PROPS[r][4]; return; }
   const [type, id, , opt] = r;
+  if (type === 'tone' || type === 'lut') { c[id] = null; return; }
+  if (type === 'rig') return void detach(p, c, Math.min(c.start + c.dur - 1, Math.max(c.start, backAt)));
   if (type === 'plain') { if (typeof opt[3] === 'function') delete c[id]; else c[id] = opt[3]; } else if (type === 'voices') delete c[id]; else if (type === 'num') rowBack(p, c, id); else if (type === 'checks') { for (const [k] of opt) c[k] = false; } else if (type === 'select' || type === 'color') delete c[id]; else if (type === 'tanim' || type === 'optcolor') c[id] = null;
   else if (type === 'preset') applyPreset(p, c, id, ''); else if (type === 'sway') delete c.sway; else if (type === 'curve') M.setCurve(p, c, null); else if (type === 'speed' && ['video', 'audio'].includes(M.kindOf(p, c))) M.setSpeed(p, c, 1);
 }
@@ -177,7 +186,7 @@ export class Props {
         d.append(sum);
         if (PLUS.has(name)) {
           const back = el('button', 'back'); back.title = `「${name}」を元に戻す`; back.setAttribute('aria-label', back.title); back.tabIndex = -1; sum.append(back);
-          back.onclick = (e) => { e.preventDefault(); e.stopPropagation(); app.edit(() => { for (const c of this.list()) if (need.includes(M.kindOf(app.project, c))) for (const r of all) rowBack(app.project, c, r); }); app.say(`「${name}」を元に戻しました`); };
+          back.onclick = (e) => { e.preventDefault(); e.stopPropagation(); backAt = app.frame; app.edit(() => { for (const c of this.list()) if (need.includes(M.kindOf(app.project, c))) for (const r of all) rowBack(app.project, c, r); }); app.say(`「${name}」を元に戻しました`); };
           this.rows.push((c) => d.classList.toggle('used', all.some((r) => rowUsed(c, r))));
         }
         for (const r of rows) { const row = typeof r === 'string' ? this.numRow(r) : this.otherRow(r); d.append(row); if (need[0] === 'deco' && DECO_USE[r[1]]) this.rows.push((c) => { row.hidden = c.type === 'deco' && !decoUses(c, DECO_USE[r[1]]) || (r[1] === 'dcStep' && !c.dcBeat); }); }
@@ -279,6 +288,10 @@ export class Props {
     if (type === 'num') return this.numRow(id, label);
     if (type === 'tanim') return this.textRow(id, label);
     if (type === 'anchor') return this.anchorRow(label);
+    if (type === 'ruby') return this.rubyRow();
+    if (type === 'tone') { const b = new ToneBox(this.app, () => this.list()); this.rows.push(() => b.draw()); return b.el; }
+    if (type === 'lut') return this.lutRow();
+    if (type === 'aligns' || type === 'rig') { const r = type === 'rig' ? this.rigRow() : this.alignRow(); this.rows.push(r.draw); return r.el; }
     if (type === 'face') { const psd = () => this.list().filter((c) => M.mediaOf(this.app.project, c)?.psd), b = new FaceBox(this.app, psd); this.rows.push(() => { const c = psd()[0]; if (c) b.draw(c); }); return b.el; }
     if (type === 'pics') { const one = () => this.list().find((c) => c.type === 'flip'), b = new FlipBox(this.app, one); this.rows.push(() => { const c = one(); if (c) b.draw(c); }); return b.el; }
     if (type === 'sway') { const one = () => this.list().find((c) => SWAY_KINDS.includes(M.kindOf(this.app.project, c))), b = new SwayBox(this.app, one); this.rows.push(() => { const c = one(); if (c) b.draw(c); }); return b.el; }
@@ -344,7 +357,7 @@ export class Props {
       }
       i.dataset.opt = `v-${id}`; row.append(i); return row;
     }
-    if (type === 'area') { i = el('textarea'); i.rows = 3; i.oninput = () => set(i.value, false); i.onchange = () => { app.commit(); app.remake(this.list().filter((c) => c.type === 'voice').map((c) => c.id)); }; }
+    if (type === 'area') { i = this.words = el('textarea'); i.rows = 3; i.oninput = () => set(i.value, false); i.onchange = () => { app.commit(); app.remake(this.list().filter((c) => c.type === 'voice').map((c) => c.id)); }; }
     else if (type === 'font') {
       i = el('button', 'fontbtn'); i.type = 'button'; i.dataset.opt = id; i.title = 'フォントを探して選ぶ';
       i.onclick = (e) => { e.preventDefault(); const c = this.list()[0]; openFontPick(i, { current: c.font, own: () => this.own || [], fonts: () => this.fonts, names: () => this.names, ready: this.fontsReady, text: c.text, pick: (f) => set(f), more: (w) => app.findFonts(w) }); };
@@ -369,6 +382,20 @@ export class Props {
     return row;
   }
 
+  // 上の欄で選んだ文字に、ふりがなを付ける
+  rubyRow() {
+    const { app } = this, r = el('div', 'prop other lut'), box = el('span', 'opt'), i = el('input'), b = el('button', '', '付ける'); i.type = 'text'; i.placeholder = '漢字を選んで読みを入れる'; i.dataset.opt = 'ruby'; i.setAttribute('aria-label', 'ふりがな'); b.type = 'button'; b.dataset.run = 'ruby'; r.title = '上の文字の欄で漢字を選び、読みを入れて「付ける」。空のまま押すと外れます。{漢字|かんじ} と直接書くこともできます';
+    const put = () => {
+      const c = this.list()[0], w = this.words; if (!c || !w) return; const x = w.selectionStart, y = w.selectionEnd, got = y > x && putRuby(c.text || '', x, y, i.value); if (!got) return app.say(y > x ? 'ここには付けられません。1 行の中の文字を選んでください' : '上の文字の欄で、ふりがなを付ける漢字を選んでください', true);
+      app.edit(() => { c.text = got.text; }); w.value = got.text; w.setSelectionRange(got.b, got.b); i.value = ''; app.remake([c].filter((k) => k.type === 'voice').map((k) => k.id));
+    };
+    b.onclick = () => { b.blur(); put(); }; i.onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); put(); } }; box.append(i, b); r.append(el('span', '', 'ふりがな'), box); return r;
+  }
+  lutRow() {
+    const { app } = this, r = el('div', 'prop other lut'), box = el('span', 'opt'), s = el('select'), b = el('button', '', '読み込む...'); s.dataset.opt = 'lut'; s.setAttribute('aria-label', 'LUT'); b.type = 'button'; b.dataset.run = 'lutPick'; b.onclick = () => { b.blur(); app.run('lutPick'); };
+    s.onchange = () => { const v = s.value; s.blur(); this.change((c) => { c.lut = v || null; }, true); }; box.append(s, b); r.append(el('span', '', 'LUT'), box);
+    this.rows.push((c) => { const l = app.project.luts || [], sig = l.map((q) => q.id + q.name).join('|'); if (s.dataset.sig !== sig) { s.dataset.sig = sig; s.replaceChildren(new Option('なし', ''), ...l.map((q) => new Option(q.name, q.id))); } s.value = l.some((q) => q.id === c.lut) ? c.lut : ''; }); return r;
+  }
   dip(id) { const b = el('button', 'dip'); b.type = 'button'; b.title = 'プレビューから色を拾う'; b.setAttribute('aria-label', b.title); b.dataset.dip = id; b.innerHTML = '<svg viewBox="0 0 16 16" class="ln"><path d="M9 4l3 3M7.500 5.500l-5 5V13.500H5.500l5-5M9.500 3.500l1.500-1.500a1.800 1.800 0 012.700 2.700L12.200 6.200z"/></svg>'; b.onclick = (e) => { e.preventDefault(); b.blur(); this.app.extras.drop(id); }; return b; }
   update(quick) { // quick: 再生中。1 秒に 12 回くらいで足りる
     if (quick && performance.now() - (this.at || 0) < 80) return;

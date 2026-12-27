@@ -1,5 +1,6 @@
 // AviUtl ExEdit2 のプロジェクト（.aup2）とオブジェクト（.object）の読み書き（画面には触らない）
 // 形式は UTF-8 の INI。フレームとレイヤーは 0 から。最後のフレームも含む
+import { plainOf } from './ruby.js';
 import { mediaOf, kindOf, endOf, totalFrames } from './model.js';
 import { valueAt, srcTime, EASES } from './anim.js';
 import { baked } from './anchor.js';
@@ -12,7 +13,7 @@ const hex = (c) => String(c || '#ffffff').slice(1).toLowerCase();
 const f2 = (n) => (Math.round(n * 100) / 100 || 0).toFixed(2), f3 = (n) => (Math.round(n * 1000) / 1000 || 0).toFixed(3);
 
 // linesOf(c) は、折り返したあとの文字（行ごと）
-export function toAviutl(p, { project = true, linesOf = (c) => c.text.split('\n'), sizeOf = plainSize(p) } = {}) {
+export function toAviutl(p, { project = true, linesOf = (c) => plainOf(c.text).split('\n'), sizeOf = plainSize(p) } = {}) {
   const L = lost(), objs = [], clips = p.clips.filter((c) => !p.hidden.includes(c.layer)).sort((a, b) => a.layer - b.layer || a.start - b.start), top = Math.max(-1, ...clips.map((c) => c.layer)) + 1;
   const extra = []; // 声の置き場所。クリップより上のレイヤーの、空いているところ
   const spare = (c) => { let i = 0; while (extra[i]?.some(([a, b]) => a < endOf(c) && b > c.start)) i++; (extra[i] ||= []).push([c.start, endOf(c)]); return top + i; };

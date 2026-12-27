@@ -4,6 +4,7 @@
 import { anchorOf, shiftOf } from './anchor.js';
 import { valueAt } from './anim.js';
 import { nudge, nudges } from './clipanim.js';
+import { rigAt, rigMoves, mul6 } from './rig.js';
 import { beatOf } from './beat.js';
 import { mesh } from './gl.js';
 
@@ -38,8 +39,9 @@ function spot(p, c, groups, f, w, h) {
     const v = (id) => valueAt(k, id, t), n = nudge(p, k, t), s = (v('scale') / 100) * n.scale, r = ((v('rotation') + n.rot) * Math.PI) / 180, cs = Math.cos(r), sn = Math.sin(r), sx = s * n.sx * (k.flipH ? -1 : 1), sy = s * n.sy * (k.flipV ? -1 : 1), [ax, ay] = shiftOf(k, anchorOf(k, t, w, h), s * n.sx, s * n.sy, r);
     return [cs * sx, sn * sx, -sn * sy, cs * sy, v('x') + n.x + (k.px || 0) + ax, v('y') + n.y + (k.py || 0) + ay];
   };
-  let m = one(c, f - c.start, w, h);
-  for (const g of groups) { const o = one(g, f - g.start, g.pw, g.ph), x = m[4] - g.px, y = m[5] - g.py; m = [o[0] * m[0] + o[2] * m[1], o[1] * m[0] + o[3] * m[1], o[0] * m[2] + o[2] * m[3], o[1] * m[2] + o[3] * m[3], o[0] * x + o[2] * y + o[4], o[1] * x + o[3] * y + o[5]]; }
+  const up = (k, m) => { const r = k.rig && rigAt(p, k, f); return r ? mul6(r, m) : m; }; // 親と一緒に動くぶん
+  let m = up(c, one(c, f - c.start, w, h));
+  for (const g of groups) { const o = one(g, f - g.start, g.pw, g.ph), x = m[4] - g.px, y = m[5] - g.py; m = [o[0] * m[0] + o[2] * m[1], o[1] * m[0] + o[3] * m[1], o[0] * m[2] + o[2] * m[3], o[1] * m[2] + o[3] * m[3], o[0] * x + o[2] * y + o[4], o[1] * x + o[3] * y + o[5]]; m = up(g, m); }
   return m;
 }
 const RATE = 60, BACK = 150; // 2.5 秒前から数える。それより前の動きは、もう収まっている
@@ -63,7 +65,7 @@ export function swaysAt(p, c, t, w, h, unit = 1) {
   if (!c.sway?.length) return null;
   const power = valueAt(c, 'swA', t) / 100, wind = valueAt(c, 'swW', t) / 100, f = c.start + t, sec = f / p.fps; if (!power && !wind) return null;
   const groups = []; for (let k = c; k.parent;) { const g = p.clips.find((q) => q.type === 'group' && q.gid === k.parent && q.start <= f && q.start + q.dur > f); if (!g || groups.includes(g)) break; groups.push(g); k = g; }
-  const live = [c, ...groups].some((k) => nudges(k) || ['x', 'y', 'scale', 'rotation', 'anX', 'anY'].some((id) => k.keys?.[id]?.length > 1)); let track;
+  const live = [c, ...groups].some((k) => nudges(k) || rigMoves(p, k) || ['x', 'y', 'scale', 'rotation', 'anX', 'anY'].some((id) => k.keys?.[id]?.length > 1)); let track;
   const now = spot(p, c, groups, f, w * unit, h * unit), det = now[0] * now[3] - now[1] * now[2] < 0 ? -1 : 1;
   return c.sway.map((o, i) => {
     const A = curve(o, w, h), tip = A[N], root = A[0], loc = ([x, y]) => [(x - w / 2) * unit, (y - h / 2) * unit];

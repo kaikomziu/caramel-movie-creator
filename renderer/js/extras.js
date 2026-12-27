@@ -4,6 +4,8 @@ import * as A from './anim.js';
 import { askDialog } from './dialogs.js';
 import { Tracker, gray, smooth, thin } from './track.js';
 import { BOIL_KINDS } from './boil.js';
+import { attach } from './rig.js';
+import { sizeOf } from './compositor.js';
 import { micDialog } from './mic.js';
 
 export const MARK_COLORS = ['#ffb765', '#ff6b5a', '#7fd06b', '#5bb8f0', '#c9a2ff', '#f0e06b'];
@@ -112,6 +114,21 @@ export function initExtras(o) { // o: { app, say, edit, selected, player, timeli
     say(has ? '下のオブジェクトの形で切り抜きました。上に重ねたものも続けて同じ形で切り抜けます。反転などは「効果」の「クリッピング」で' : '下のレイヤーに、形の元になるものを置いてください', !has);
   };
 
+  // ---- 文字の中に絵や動画を入れる。文字の上に置いて、文字の塗りの形で切り抜く
+  function fillWith(c, m) {
+    edit(() => {
+      const P = p(), up = c.layer + 1; if (up >= P.layers || !M.isFree(P, up, c.start, c.dur) || P.locked?.includes(up)) M.insertLayer(P, up);
+      const k = M.addClip(P, m, c.start, up), t = Math.min(c.dur - 1, Math.max(0, player.frame - c.start)), z = sizeOf(P, c, t), s = A.valueAt(c, 'scale', t) / 100, n = sizeOf(P, k, 0); k.dur = m.kind === 'image' ? c.dur : Math.min(k.dur, c.dur);
+      Object.assign(k, { x: A.valueAt(c, 'x', t), y: A.valueAt(c, 'y', t), matte: true, matteInk: true, volume: 0, scale: Math.max(1, Math.round(100 * s * Math.max(z.w / n.w, z.h / n.h))), ...(c.parent && { parent: c.parent }), ...(c.cam !== undefined && { cam: c.cam }) }); attach(P, k, c, P.fps ? c.start + t : 0, M.nameOf(P, c)); app.selection = [k.id];
+    });
+    say(`文字の中に「${m.name || base(m.path)}」を入れました。位置と大きさは、上に置いたクリップで変えられます`);
+  }
+  function textFill() {
+    const c = selected().find((k) => k.type === 'text' || k.type === 'voice'); if (!c) return say('文字のクリップを選んでから押してください');
+    const was = p(), had = p().media.filter((m) => ['image', 'video'].includes(m.kind) && !m.missing).slice(0, 12), pick = async () => { const f = await cmc.call('media:pick'); if (!f.length) return; const m = (await o.importFiles(f)).find((q) => ['image', 'video'].includes(q.kind)); if (p() !== was || !p().clips.includes(c)) return; if (m) fillWith(c, m); else say('画像か動画を選んでください', true); };
+    if (!had.length) return pick(); const r = $('propBody').getBoundingClientRect(); setTimeout(() => o.openMenu(r.left + 20, r.top + 80, [...had.map((m) => [() => fillWith(c, m), m.name || base(m.path), '']), null, [pick, 'ファイルを選ぶ...', '']]));
+  }
+
   // ---- 線のぷるぷる
   const boil = () => {
     const l = list((c) => BOIL_KINDS.includes(M.kindOf(p(), c)), '揺らす絵（画像・コマ描き・文字など）を選んでから押してください'); if (!l.length) return; const on = !l[0].boil;
@@ -165,7 +182,7 @@ export function initExtras(o) { // o: { app, say, edit, selected, player, timeli
   }
 
   const acts = {
-    ...range, ...mark, replace, reverse, noise, freeze, loud, duck, clipDown, boil, addAdjust, track, shot: () => shot(false), shotClear: () => shot(true), mic: () => micDialog({ app, say, player, timeline, importFiles: o.importFiles, edit, freeTop: o.freeTop }),
+    ...range, ...mark, replace, reverse, noise, freeze, loud, duck, clipDown, textFill, boil, addAdjust, track, shot: () => shot(false), shotClear: () => shot(true), mic: () => micDialog({ app, say, player, timeline, importFiles: o.importFiles, edit, freeTop: o.freeTop }),
     lockLayer: () => { const l = [...new Set(selected().map((c) => c.layer))]; if (l.length) for (const k of l) layer.lock(k); else if (p().locked?.length) { edit(() => { p().locked = []; }); say('全部のロックを外しました'); } else say('ロックするレイヤーのクリップを選んでください'); },
     nameLayer: () => { const c = selected()[0]; if (c) return layer.rename(c.layer); say('名前を付けるレイヤーのクリップを選んでください'); },
   };

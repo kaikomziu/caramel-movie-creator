@@ -13,7 +13,8 @@ import { soundTargets, findSilence, cutTime } from './silence.js';
 import { PARTS, takeLook, applyLook, canTake, fits } from './looks.js';
 import { initFonts, fontsDialog, installFiles } from './fonts.js';
 import { loadUsed } from './fontface.js';
-import { boxOf, isText, partsOf } from './compositor.js';
+import { boxOf, cornersOf, isText, partsOf } from './compositor.js';
+import { rigMat, at6 } from './rig.js';
 import { PARTICLES } from './particles.js';
 import { spectra, needsSound, heard } from './sound.js';
 import { initLinks, isLink } from './links.js';
@@ -27,6 +28,11 @@ import { layerUnder } from './puppet.js';
 import { loadPsd, psdOf, forget } from './puppet.js';
 import { guess } from './psd.js';
 import { initExtras } from './extras.js';
+import { parseCube, pack, tidyLuts } from './grade.js';
+import { initSubs } from './subs.js';
+import { readOf } from './ruby.js';
+import { initArrange } from './arrange.js';
+import { initGuides } from './guides.js';
 import { spoken, listen, ducks } from './duck.js';
 
 const $ = (id) => document.getElementById(id);
@@ -82,7 +88,7 @@ const player = new Player($('screen'), () => app.view || app.project, { // view:
     $('seek').value = f;
     status();
     if (player.playing) timeline.follow();
-    timeline.draw(true);
+    timeline.draw(true); subs.mark();
     props.update(player.playing);
     handles.draw(); cel.draw();
     if (app.peeking && player.playing && f >= app.peeking.to) player.pause();
@@ -303,7 +309,7 @@ function refresh(light) {
     loadUsed(p).then((fresh) => { if (fresh) { player.stale = true; handles.draw(); } });
   }
   $('undoBtn').disabled = !app.undo.length; $('redoBtn').disabled = !app.redo.length;
-  drawLists(); props.draw(); cel.draw(); handles.draw(); status(); timeline.draw();
+  drawLists(); props.draw(); cel.draw(); handles.draw(); status(); timeline.draw(); subs.draw();
   player.stale = true;
 }
 
@@ -354,7 +360,7 @@ async function okToDiscard() {
 }
 function replaceProject(p, file, session) {
   clearTimeout(autoTimer); autoTimer = 0; app.session = session || M.newId();
-  player.pause(); player.reset(); proxied.clear(); handles.pen = null; handles.endHair(false); handles.aimAnchor(false); cel.stop(); app.epoch++; lighting.clear(); app.rec?.stop(false); app.tracking = false;
+  player.pause(); player.reset(); proxied.clear(); handles.pen = null; handles.endHair(false); handles.endPick(null); handles.aimAnchor(false); cel.stop(); app.epoch++; lighting.clear(); app.rec?.stop(false); app.tracking = false;
   Object.assign(app, { project: p, file, selection: [], selKeys: [], undo: [], redo: [], pending: null });
   app.saved = session ? '' : content(); // 自動保存から戻したものは、まだ保存していない
   player.seek(0); layout(); refresh(); timeline.fit();
@@ -383,7 +389,7 @@ async function loadProject(data, file, session) {
       if (m.made) { try { say(`${m.name} を作り直しています`, false, true); const n = await extras.restore(m); for (const c of p.clips) if (c.mediaId === m.id) c.mediaId = n.id; Object.assign(m, n); loadPeaks(m); } catch { m.missing = true; lost++; } continue; } // 逆再生などは元の素材から作り直せる
       // 読み上げの声は、文字から作り直せる
       const cs = m.voice ? p.clips.filter((c) => c.mediaId === m.id && c.voice) : [];
-      try { if (!cs.length) throw 0; const n = await voice.make(cs[0].yomi || cs[0].text, cs[0].voice); for (const c of cs) c.mediaId = n.id; Object.assign(m, n); loadPeaks(m); } catch { m.missing = true; lost++; }
+      try { if (!cs.length) throw 0; const n = await voice.make(cs[0].yomi || readOf(cs[0].text), cs[0].voice); for (const c of cs) c.mediaId = n.id; Object.assign(m, n); loadPeaks(m); } catch { m.missing = true; lost++; }
     }
   }
   replaceProject(p, file, session);
@@ -519,7 +525,8 @@ const ACT = {
     let a = [Infinity, Infinity, -Infinity, -Infinity];
     for (const c of l) if (M.kindOf(p, c) !== 'audio') {
       const b = boxOf(p, c, Math.min(c.dur - 1, Math.max(0, player.frame - c.start))), x = (Math.abs(Math.cos(b.rot)) * b.w + Math.abs(Math.sin(b.rot)) * b.h) / 2, y = (Math.abs(Math.sin(b.rot)) * b.w + Math.abs(Math.cos(b.rot)) * b.h) / 2;
-      a = [Math.min(a[0], b.x - x), Math.min(a[1], b.y - y), Math.max(a[2], b.x + x), Math.max(a[3], b.y + y)];
+      const m = c.rig && rigMat(p, c, player.frame); if (m) for (const q of cornersOf(p, c, Math.min(c.dur - 1, Math.max(0, player.frame - c.start)))) { const [u, v] = at6(m, q); a = [Math.min(a[0], u), Math.min(a[1], v), Math.max(a[2], u), Math.max(a[3], v)]; } // 親に付いているもの
+      else a = [Math.min(a[0], b.x - x), Math.min(a[1], b.y - y), Math.max(a[2], b.x + x), Math.max(a[3], b.y + y)];
     }
     if (a[0] === Infinity) return say('音だけではグループにできません');
     const g = edit(() => M.group(p, l.map((c) => c.id), { px: (a[0] + a[2] - p.width) / 2, py: (a[1] + a[3] - p.height) / 2, pw: Math.max(1, a[2] - a[0]), ph: Math.max(1, a[3] - a[1]) }));
@@ -527,6 +534,12 @@ const ACT = {
   },
   ungroup: () => say(edit(() => M.ungroup(app.project, app.selection)) ? 'グループを解きました' : 'グループを選んでください'),
   drawMask: () => handles.startPen(),
+  lutPick: async () => {
+    const was = app.project, ids = app.selection.slice(), got = await cmc.call('lut:pick'); if (!got || app.project !== was) return;
+    const { n, bytes } = parseCube(got.text), data = pack(bytes), id = (was.luts || []).find((l) => l.data === data)?.id || M.newId(), on = selected().filter((c) => ids.includes(c.id) && fits('lut', M.kindOf(was, c)));
+    edit(() => { for (const c of on) c.lut = id; tidyLuts(was); if (!was.luts?.some((l) => l.id === id)) was.luts = [...(was.luts || []), { id, name: got.name, n, data }]; }); say(on.length ? `LUT「${got.name}」を掛けました。強さは「LUT の強さ」で変えられます` : `LUT「${got.name}」を読み込みました。クリップの「効果」→「色」で選べます`);
+  },
+  subs: () => subs.toggle(),
   addShape: () => setTimeout(shapeMenu),
   addParticle: () => setTimeout(particleMenu),
   addDeco: () => setTimeout(decoMenu),
@@ -656,10 +669,14 @@ const links = initLinks({ app, say, edit, importFiles, replaceProject, okToDisca
 Object.assign(ACT, links.acts);
 const extras = app.extras = initExtras({ app, say, edit, selected, player, timeline, handles, openMenu, under, importFiles, freeTop, settle, name: nameNow, probe: (f) => cmc.call('media:probe', f), loaded: (l) => { for (const m of l) { loadPeaks(m); loadLight(m); } } });
 Object.assign(ACT, extras.acts);
+const subs = initSubs({ app, say, edit, player, box: $('subs') });
+const arrange = initArrange({ app, say, edit, selected, player, handles, props });
+const guides = initGuides({ app, say, edit, handles, openMenu });
+Object.assign(ACT, arrange.acts, guides.acts);
 async function act(id) {
   if ($('dlg').open || palette.open || timeline.drag || handles.drag || app.tracking) return;
   if (app.rec) { if (id === 'play' || id === 'mic' || id === 'stop') app.rec.stop(true); return; } // 録音中は、止めるだけ
-  handles.endDrop(null); handles.endAim(false);
+  handles.endDrop(null); handles.endAim(false); handles.endPick(null);
   if (handles.pen) handles.endPen(); if (handles.ink) handles.endInk(false);
   hideMenu();
   try { await ACT[id]?.(); } catch (e) { say(e.message, true); }
@@ -668,7 +685,7 @@ cmc.onMenu(act);
 for (const b of document.querySelectorAll('[data-act]')) b.addEventListener('click', () => { act(b.dataset.act); b.blur(); });
 
 const KEYS = {
-  'C+k': 'palette', n: 'snap', f: 'freeze', i: 'rangeIn', o: 'rangeOut', 'S+i': 'rangeOff', l: 'loop', p: 'mark', 'S+ArrowUp': 'prevMark', 'S+ArrowDown': 'nextMark', r: 'mic', a: 'addAdjust', u: 'clipDown', y: 'anchor', 'C+S+e': 'shot', ' ': 'play', ArrowLeft: 'prev', ArrowRight: 'next', 'S+ArrowLeft': 'prev10', 'S+ArrowRight': 'next10', ArrowUp: 'prevEdge', ArrowDown: 'nextEdge', Home: 'home', End: 'end',
+  'C+k': 'palette', 'C+b': 'subs', n: 'snap', f: 'freeze', i: 'rangeIn', o: 'rangeOut', 'S+i': 'rangeOff', l: 'loop', p: 'mark', 'S+ArrowUp': 'prevMark', 'S+ArrowDown': 'nextMark', r: 'mic', a: 'addAdjust', u: 'clipDown', y: 'anchor', j: 'rigPick', h: 'guides', 'C+S+e': 'shot', ' ': 'play', ArrowLeft: 'prev', ArrowRight: 'next', 'S+ArrowLeft': 'prev10', 'S+ArrowRight': 'next10', ArrowUp: 'prevEdge', ArrowDown: 'nextEdge', Home: 'home', End: 'end',
   b: 'beat', 'S+b': 'cutBeat', d: 'drawCels', s: 'split', q: 'cutL', w: 'cutR', 'S+q': 'cutLR', 'S+w': 'cutRR', Delete: 'del', 'S+Delete': 'delR', g: 'gaps', m: 'silence', k: 'key', t: 'addText', c: 'addCamera', v: 'voice', 'C+g': 'group', 'C+S+g': 'ungroup', F1: 'help',
   'C+z': 'undo', 'C+y': 'redo', 'C+S+z': 'redo', 'C+a': 'selectAll', 'C+S+c': 'copyLook', 'C+S+v': 'pasteLook', 'C+c': 'copy', 'C+v': 'paste', 'C+n': 'new', 'C+o': 'open', 'C+s': 'save', 'C+S+s': 'saveAs', 'C+i': 'import', 'C+e': 'export',
   'C+0': 'zoomFit', 'C+-': 'zoomOut', 'C+=': 'zoomIn', 'C+;': 'zoomIn', 'C++': 'zoomIn', 'C+S++': 'zoomIn',
@@ -678,7 +695,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && app.rec) { app.rec.stop(false); return; }
   if (e.key === 'Escape' && app.tracking) { app.tracking = false; return; }
   if (e.key === 'Escape' && handles.spot && !handles.drag && !$('dlg').open && $('ctx').hidden && !e.target.matches('input, textarea, select')) { act('anchor'); return; }
-  if (e.key === 'Escape') { handles.endDrop(null); handles.endAim(false); hideMenu(); timeline.cancel(); handles.cancel(); handles.endPen(false); handles.endInk(false); handles.endHair(false); }
+  if (e.key === 'Escape') { handles.endDrop(null); handles.endAim(false); handles.endPick(null); hideMenu(); timeline.cancel(); handles.cancel(); handles.endPen(false); handles.endInk(false); handles.endHair(false); }
   if (e.key === 'Enter' && handles.pen) { handles.endPen(); return; }
   if ($('dlg').open || palette.open || e.isComposing || e.altKey) return;
   const typing = e.target.matches('input:not([type=range]):not([type=checkbox]), select, textarea');
@@ -701,7 +718,7 @@ function showMenu(x, y, h) {
   if (h.zone === 'ruler') { const at = (id) => () => { player.pause(); player.seek(Math.max(0, h.frame)); act(id); }; return openMenu(x, y, [...(h.mark ? [[() => extras.editMark(h.mark), '目印を直す・消す...', '']] : [[at('mark'), 'ここに目印を付ける...', 'P']]), null, [at('rangeIn'), 'ここを範囲の始まりに', 'I'], [at('rangeOut'), 'ここを範囲の終わりに', 'O'], ...(app.project.range ? [['rangeOff', '範囲を消す', 'Shift+I']] : []), ['loop', app.loop ? 'くり返し再生をやめる' : 'くり返し再生', 'L']]); }
   if (h.locked) return openMenu(x, y, extras.layer.menu(h.layer));
   if (!h.clip) return openMenu(x, y, [['import', '素材を読み込む...', 'Ctrl+I'], ['addText', 'テキストを追加', 'T'], ['addCamera', 'カメラを追加', 'C'], ['addDeco', '背景・飾りを追加...', ''], ['addFlip', '絵の切り替えを追加...', ''], ['drawCels', 'コマ描きを始める', 'D'], ['beat', '拍（BPM）...', 'B'], null, ...Object.entries(M.SHAPES).map(([k, t]) => [() => addShape(k), `図形: ${t}`, '']), null, ['paste', '貼り付け', 'Ctrl+V']]);
-  openMenu(x, y, [['split', '再生位置で分割', 'S'], ['cutL', '左を切る', 'Q'], ['cutR', '右を切る', 'W'], ...(M.kindOf(app.project, h.clip) === 'video' ? [['freeze', 'その場で止める...', 'F']] : []), ...(['video', 'audio'].includes(M.kindOf(app.project, h.clip)) ? [['reverse', h.clip.rev ? '逆再生をやめる' : '逆再生にする', '']] : []), ...(!h.clip.type ? [['replace', '素材を差し替える...', '']] : []), null, ...(handles.usable(h.clip) || !['audio', 'camera', 'adjust', 'missing'].includes(M.kindOf(app.project, h.clip)) ? [['clipDown', h.clip.matte ? 'クリッピングをやめる' : '下のオブジェクトでクリッピング', 'U'], ['track', '動くものを追いかけさせる...', '']] : []), ['key', 'キーフレームを打つ', 'K'], ['group', 'グループにまとめる', 'Ctrl+G'], ...(h.clip.type === 'group' ? [['ungroup', 'グループを解く', 'Ctrl+Shift+G']] : []), ['cutBeat', '拍で切り分ける...', 'Shift+B'], ...(isText(h.clip) ? [['burst', '文字をばらす...', '']] : []), ...(selected().filter((c) => M.kindOf(app.project, c) === 'image').length > 1 ? [['addFlip', '選んだ絵を順に切り替える', '']] : []), ...(SWAY_KINDS.includes(M.kindOf(app.project, h.clip)) ? [['swayLine', '髪揺れの線を引く', '']] : []), ...(h.clip.type === 'draw' ? [['drawCels', '描く・コマを直す', 'D']] : []), null, ['copy', 'コピー', 'Ctrl+C'], ['paste', '貼り付け', 'Ctrl+V'], ['copyLook', '見た目をコピー', 'Ctrl+Shift+C'], ...(app.look ? [['pasteLook', '見た目を貼り付け', 'Ctrl+Shift+V'], ['pasteMotion', '動きを貼り付け', '']] : []), null, ['del', '削除', 'Del'], ['delR', '削除して詰める', 'Shift+Del'], ...((l) => (l.length ? [null, ...l] : []))(links.menuFor(M.mediaOf(app.project, h.clip)))]);
+  openMenu(x, y, [['split', '再生位置で分割', 'S'], ['cutL', '左を切る', 'Q'], ['cutR', '右を切る', 'W'], ...(M.kindOf(app.project, h.clip) === 'video' ? [['freeze', 'その場で止める...', 'F']] : []), ...(['video', 'audio'].includes(M.kindOf(app.project, h.clip)) ? [['reverse', h.clip.rev ? '逆再生をやめる' : '逆再生にする', '']] : []), ...(!h.clip.type ? [['replace', '素材を差し替える...', '']] : []), null, ...(handles.usable(h.clip) || !['audio', 'camera', 'adjust', 'missing'].includes(M.kindOf(app.project, h.clip)) ? [['clipDown', h.clip.matte ? 'クリッピングをやめる' : '下のオブジェクトでクリッピング', 'U'], ['track', '動くものを追いかけさせる...', ''], ['rigPick', '親を選んで付ける（親子付け）...', 'J'], ...(h.clip.rig ? [['rigOff', '親から外す', '']] : [])] : []), ['key', 'キーフレームを打つ', 'K'], ['group', 'グループにまとめる', 'Ctrl+G'], ...(h.clip.type === 'group' ? [['ungroup', 'グループを解く', 'Ctrl+Shift+G']] : []), ['cutBeat', '拍で切り分ける...', 'Shift+B'], ...(isText(h.clip) ? [['burst', '文字をばらす...', '']] : []), ...(selected().filter((c) => M.kindOf(app.project, c) === 'image').length > 1 ? [['addFlip', '選んだ絵を順に切り替える', '']] : []), ...(SWAY_KINDS.includes(M.kindOf(app.project, h.clip)) ? [['swayLine', '髪揺れの線を引く', '']] : []), ...(h.clip.type === 'draw' ? [['drawCels', '描く・コマを直す', 'D']] : []), null, ['copy', 'コピー', 'Ctrl+C'], ['paste', '貼り付け', 'Ctrl+V'], ['copyLook', '見た目をコピー', 'Ctrl+Shift+C'], ...(app.look ? [['pasteLook', '見た目を貼り付け', 'Ctrl+Shift+V'], ['pasteMotion', '動きを貼り付け', '']] : []), null, ['del', '削除', 'Del'], ['delR', '削除して詰める', 'Shift+Del'], ...((l) => (l.length ? [null, ...l] : []))(links.menuFor(M.mediaOf(app.project, h.clip)))]);
 }
 function openMenu(x, y, items) {
   const c = $('ctx');

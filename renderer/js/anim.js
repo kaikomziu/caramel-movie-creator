@@ -2,6 +2,7 @@
 // キーフレームは clip.keys[項目] = [{ t: クリップ先頭からのフレーム, v: 値, e: 次のキーまでの緩急, o / i: 道すじの曲がり（出る側 / 入る側。x と y だけ） }]
 // くり返しは clip.rep[項目] = 'loop' | 'turn' | 'add'（最後のキーのあと、どう続けるか）
 
+import { plainOf } from './ruby.js';
 import { duckAt } from './duck.js';
 
 // 項目: [名前, 最小, 最大, 刻み, 初期値]
@@ -14,6 +15,8 @@ export const PROPS = {
   cropL: ['左を隠す', 0, 100, 0.1, 0], cropR: ['右を隠す', 0, 100, 0.1, 0], cropT: ['上を隠す', 0, 100, 0.1, 0], cropB: ['下を隠す', 0, 100, 0.1, 0], radius: ['角の丸み', 0, 100, 0.5, 0],
   blur: ['ぼかし', 0, 200, 0.5, 0], mosaic: ['モザイク', 0, 200, 1, 0], bright: ['明るさ', 0, 300, 1, 100], contrast: ['コントラスト', 0, 300, 1, 100], sat: ['鮮やかさ', 0, 300, 1, 100], hue: ['色合い', -180, 180, 1, 0],
   glow: ['光る強さ', 0, 100, 1, 0], shadow: ['影の濃さ', 0, 100, 1, 0], shadowD: ['影の距離', 0, 200, 1, 12], shadowB: ['影のぼけ', 0, 100, 1, 10], maskX: ['マスク X (%)', -200, 200, 0.5, 0], maskY: ['マスク Y (%)', -200, 200, 0.5, 0], maskW: ['マスクの幅 (%)', 0, 400, 0.5, 60], maskH: ['マスクの高さ (%)', 0, 400, 0.5, 60], maskR: ['マスクの回転', -3600, 3600, 0.5, 0], maskF: ['ふちのぼかし', 0, 300, 1, 0],
+  rubyS: ['ふりがなの大きさ (%)', 10, 100, 1, 45], tgA: ['グラデーションの向き', -360, 360, 1, 90], st2W: ['2 本目の縁の太さ', 0, 200, 0.5, 0], st3W: ['3 本目の縁の太さ', 0, 200, 0.5, 0],
+  temp: ['色温度', -100, 100, 1, 0], tint: ['色かぶり', -100, 100, 1, 0], shLift: ['暗いところ', -100, 100, 1, 0], hiLift: ['明るいところ', -100, 100, 1, 0], vib: ['自然な鮮やかさ', -100, 100, 1, 0], fade: ['色あせ', 0, 100, 1, 0], lutA: ['LUT の強さ', 0, 100, 1, 100],
   mb: ['ブラーの強さ', 0, 200, 1, 50],
   cam: ['カメラの効き (%)', 0, 300, 5, 100], shake: ['ゆれの大きさ', 0, 500, 1, 0], shakeHz: ['ゆれの速さ', 0.1, 30, 0.1, 2],
   wx: ['横のゆれ', 0, 2000, 1, 0], wy: ['縦のゆれ', 0, 2000, 1, 0], wr: ['回転のゆれ', 0, 360, 0.5, 0], ws: ['大きさのゆれ (%)', 0, 100, 1, 0], wo: ['ちらつき (%)', 0, 100, 1, 0], whz: ['ゆれの速さ', 0.1, 30, 0.1, 1],
@@ -360,7 +363,7 @@ export const MOTIONS = {
   erase: ['線が消えていく', (c, s) => { if (!valueAt(c, 'strokeW', 0)) c.strokeW = Math.max(2, Math.round(s.h / 110)); setKey(c, 'trimA', Math.max(0, c.dur - 1 - s.sec(1)), 0, E.smooth); setKey(c, 'trimA', c.dur - 1, 100); }, 'shape'],
   runner: ['光が線を回る', (c, s) => { if (!valueAt(c, 'strokeW', 0)) c.strokeW = Math.max(2, Math.round(s.h / 110)); c.trimA = 0; c.trimB = 25; setKey(c, 'trimO', 0, 0, E.linear); setKey(c, 'trimO', s.sec(2), 100); setRepeat(c, 'trimO', 'loop'); }, 'shape'],
   turn3d: ['立体に 1 回転（再生位置から）', (c, s) => { const v = valueAt(c, 'ry', s.at); setKey(c, 'ry', s.at, v, E.smooth); setKey(c, 'ry', Math.max(s.at + 1, Math.min(c.dur - 1, s.at + s.sec(1))), v + 360); }, 'clip'],
-  type: ['1 文字ずつ出る', (c, s) => { setKey(c, 'reveal', 0, 0, E.linear); setKey(c, 'reveal', Math.min(c.dur - 1, s.sec(Math.max(0.3, [...(c.text || '')].length * 0.08))), 100); }, 'text'],
+  type: ['1 文字ずつ出る', (c, s) => { setKey(c, 'reveal', 0, 0, E.linear); setKey(c, 'reveal', Math.min(c.dur - 1, s.sec(Math.max(0.3, [...plainOf(c.text)].length * 0.08))), 100); }, 'text'],
 };
 // そのクリップに使えるひな形か
 export const motionFits = (id, c) => { if (c.type === 'adjust') return false; const k = MOTIONS[id][2]; return !k || (k === 'shape' ? c.type === 'shape' : k === 'text' ? c.type === 'text' || c.type === 'voice' : (k === 'camera') === (c.type === 'camera')); };
@@ -370,6 +373,6 @@ export function applyMotion(p, c, id, at) {
 
 // ffmpeg だけで書き出せる、動かないふつうの映像かどうか
 const PLAIN = new Set(['x', 'y', 'scale', 'opacity', 'volume']);
-export const isPlain = (c) => !c.type && !c.frz && !c.sway?.length && !c.boil && !c.cin && !c.cout && !c.cloop && !c.curve && !c.parent && !c.chroma && !c.mask && !c.matte && !c.flipH && !c.flipV && (!c.blend || c.blend === 'source-over') &&
+export const isPlain = (c) => !c.type && !c.frz && !c.sway?.length && !c.boil && !c.cin && !c.cout && !c.cloop && !c.curve && !c.parent && !c.rig && !c.tone && !c.lut && !c.chroma && !c.mask && !c.matte && !c.flipH && !c.flipV && (!c.blend || c.blend === 'source-over') &&
   !Object.entries(c.keys || {}).some(([id, l]) => id !== 'volume' && l.length) &&
   Object.keys(PROPS).every((id) => PLAIN.has(id) || /^(shadow[DB]|key|mask.|mb$|cam$|shake|whz|sw[AW]$|bl[AF]$)/.test(id) || base(c, id) === PROPS[id][4]);

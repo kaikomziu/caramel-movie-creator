@@ -5,8 +5,8 @@ import { SHAPES } from './model.js';
 
 const str = { type: 'string' }, num = { type: 'number' }, ids = { type: 'array', items: str }, bool = { type: 'boolean' };
 const obj = (properties, required = []) => ({ type: 'object', properties, required, additionalProperties: false });
-const TEXTS = ['text', 'font', 'color', 'stroke', 'bg', 'align', 'fill', 'blend', 'yomi', 'shadowColor', 'chroma'], FLAGS = ['bold', 'italic', 'flipH', 'flipV', 'sub', 'boil'];
-const COLOR = ['color', 'stroke', 'bg', 'fill', 'shadowColor', 'chroma'];
+const TEXTS = ['text', 'font', 'color', 'stroke', 'bg', 'align', 'fill', 'blend', 'yomi', 'shadowColor', 'chroma', 'st2', 'st3', 'tg2', 'tg3'], FLAGS = ['bold', 'italic', 'flipH', 'flipV', 'sub', 'boil'];
+const COLOR = ['color', 'stroke', 'bg', 'fill', 'shadowColor', 'chroma', 'st2', 'st3', 'tg2', 'tg3'];
 const r3 = (n) => Math.round(n * 1000) / 1000;
 
 // h: { app, voice, importFiles, settle, canvas, selected }
@@ -57,7 +57,7 @@ export function makeTools(h) {
       const m = P().media.find((k) => k.id === q.media); if (!m || m.missing) throw new Error('その素材はありません');
       return edit(() => { const p = P(), at = time(q.start), c = M.addClip(p, m, at, free(q)); p.clips = p.clips.filter((k) => k !== c); c.in = Math.max(0, q.in || 0); c.dur = Math.max(1, Math.min(q.duration === undefined ? c.dur : time(q.duration), M.maxDur(p, c))); let l = free(q); while (l < p.layers && !M.isFree(p, l, at, c.dur)) l++; p.layers = Math.max(p.layers, l + 1); c.layer = l; p.clips.push(c); return put([c]); });
     }],
-    add_text: ['文字を置く。set で大きさや色なども決められる', obj({ text: str, start: num, duration: num, layer: { type: 'integer' }, set: { type: 'object' } }, ['text', 'start', 'duration']), (q) => edit(() => { const c = M.addText(P(), time(q.start), q.layer ?? 0); c.text = q.text; setAll(c, q.set || {}); const p = P(); p.clips = p.clips.filter((k) => k !== c); c.dur = Math.max(1, time(q.duration)); let l = q.layer ?? 0; while (l < p.layers && !M.isFree(p, l, c.start, c.dur)) l++; p.layers = Math.max(p.layers, l + 1); c.layer = l; p.clips.push(c); return put([c]); })],
+    add_text: ['文字を置く。{漢字|かんじ} と書くとふりがなが付く。set で大きさや色なども決められる', obj({ text: str, start: num, duration: num, layer: { type: 'integer' }, set: { type: 'object' } }, ['text', 'start', 'duration']), (q) => edit(() => { const c = M.addText(P(), time(q.start), q.layer ?? 0); c.text = q.text; setAll(c, q.set || {}); const p = P(); p.clips = p.clips.filter((k) => k !== c); c.dur = Math.max(1, time(q.duration)); let l = q.layer ?? 0; while (l < p.layers && !M.isFree(p, l, c.start, c.dur)) l++; p.layers = Math.max(p.layers, l + 1); c.layer = l; p.clips.push(c); return put([c]); })],
     add_subtitles: ['字幕をまとめて置く', obj({ lines: { type: 'array', items: obj({ start: num, end: num, text: str }, ['start', 'end', 'text']) } }, ['lines']), ({ lines }) => edit(() => { const l = M.addCaptions(P(), [...lines].sort((a, b) => a.start - b.start), Math.max(-1, ...P().clips.map((c) => c.layer)) + 1); if (!l.length) throw new Error('字幕がありません'); return put(l); })],
     add_shape: ['図形を置く', obj({ shape: { type: 'string', enum: Object.keys(SHAPES).filter((k) => k !== 'pen' && k !== 'stroke') }, start: num, duration: num, layer: { type: 'integer' }, set: { type: 'object' } }, ['shape', 'start', 'duration']), (q) => edit(() => { const c = M.addShape(P(), q.shape, time(q.start), q.layer ?? 0); setAll(c, q.set || {}); move(c, { duration: q.duration }); return put([c]); })],
     list_voices: ['読み上げに使える話し手の一覧', obj({}), async () => { await h.voice.load(); return { voices: [...h.voice.options].map(([id, o]) => ({ id, name: o.who, style: o.style, engine: o.engineName })) }; }],

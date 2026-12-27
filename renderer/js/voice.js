@@ -1,4 +1,5 @@
 // セリフの入力欄。打って Enter で、読み上げの声と字幕がタイムラインに入る
+import { readOf } from './ruby.js';
 import * as M from './model.js';
 const $ = (id) => document.getElementById(id);
 export const PARAMS = { speed: 1, pitch: 0, inton: 1 };
@@ -98,12 +99,12 @@ export class Voice {
     for (const id of ids) {
       const get = () => app.project.clips.find((c) => c.id === id && c.type === 'voice'), c = get();
       if (!c) continue;
-      const say = (c.yomi || c.text || '').trim(), sig = JSON.stringify([say, c.voice]);
+      const say = (c.yomi || readOf(c.text)).trim(), sig = JSON.stringify([say, c.voice]);
       if (!say) continue;
       app.say('声を作り直しています');
       try {
         const media = await this.make(say, c.voice), now = get();
-        if (!now || JSON.stringify([(now.yomi || now.text || '').trim(), now.voice]) !== sig) continue; // その間にまた変わった
+        if (!now || JSON.stringify([(now.yomi || readOf(now.text)).trim(), now.voice]) !== sig) continue; // その間にまた変わった
         if (now.mediaId !== media.id) { M.setVoice(app.project, now, media); app.loadPeaks(media); }
         app.refresh(); app.say('声を作り直しました');
       } catch (e) { app.say(e.message, true); return; }

@@ -83,6 +83,7 @@ try {
     const n = (await clips()).filter((c) => c.type === 'voice'); assert.ok(n[0].dur > l[0].dur && n[1].start === n[0].start + n[0].dur, JSON.stringify(n.map((c) => [c.start, c.dur]))); ok('文字を変えると声と長さが変わる');
     if (await ev(() => [...document.getElementById('who').options].some((o) => /^start\|voicevox|^voicevox/.test(o.value)))) {
       if (await ev(() => [...document.getElementById('who').options].some((o) => o.value === 'start|voicevox'))) await w.selectOption('#who', 'start|voicevox');
+      else await w.selectOption('#who', await ev(() => [...document.getElementById('who').options].find((o) => o.value.startsWith('voicevox|')).value)); // すでに起動しているとき
       await w.waitForFunction(() => document.getElementById('who').value.startsWith('voicevox|') && !document.getElementById('who').disabled, null, { timeout: 60000 });
       await w.focus('body'); await w.click('[data-tab=voice]'); await w.click('[data-act=script]'); await w.fill('#tx', 'ずんだもん：台本から入れたのだ。\n四国めたん「長い字幕は、画面の幅に合わせて自動で折り返します。改行を入れなくても読みやすくなりますよ。」\n名前がなければ前の人です。'); await w.click('#ok');
       await w.waitForFunction(() => !document.getElementById('dlg').open, null, { timeout: 60000 });

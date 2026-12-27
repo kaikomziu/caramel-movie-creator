@@ -46,6 +46,20 @@ void main(){
   if(wh>0.)c.rgb=mix(c.rgb,vec3(c.a),min(1.,wh));
   o=vec4(clamp(c.rgb,0.,c.a),c.a);
 }`;
+// 色の仕上げ。値は grade.js の gradeAt。色は不透明にしたときの値で計算する
+const GRADE = `#version 300 es
+precision highp float;precision highp sampler3D;in vec2 v;uniform sampler2D s,cv;uniform sampler3D lut;out vec4 o;uniform float temp,tint,sh,hi,vib,fade,tone,amount,n;
+const vec3 L=vec3(.2126,.7152,.0722);
+void main(){vec4 c=texture(s,v);if(c.a<=0.){o=vec4(0);return;}vec3 x=c.rgb/c.a;
+  vec3 g=vec3(1.+.3*temp+.1*tint,1.-.2*tint,1.-.35*temp+.1*tint);x*=g/dot(g,L);
+  float l=clamp(dot(x,L),0.,1.);
+  if(sh!=0.||hi!=0.){float a=mix(l,pow(l,exp2(-sh*.9)),1.-smoothstep(.15,.75,l));a+=mix(0.,1.-pow(1.-l,exp2(hi*.9))-l,smoothstep(.25,.85,l));x*=a/max(l,.002);}
+  if(vib!=0.){x=clamp(x,0.,1.);float m=max(x.r,max(x.g,x.b))-min(x.r,min(x.g,x.b));x=mix(vec3(dot(x,L)),x,1.+vib*(vib>0.?1.-m:1.));}
+  if(fade>0.)x=mix(x,.15+.72*x,fade);
+  x=clamp(x,0.,1.);
+  if(tone>0.){vec3 q=(x*255.+.5)/256.;x=vec3(texture(cv,vec2(q.r,.5)).r,texture(cv,vec2(q.g,.5)).g,texture(cv,vec2(q.b,.5)).b);}
+  if(amount>0.)x=mix(x,texture(lut,(x*(n-1.)+.5)/n).rgb,amount);
+  o=vec4(x*c.a,c.a);}`;
 function setup() {
   const cv = new OffscreenCanvas(16, 16), G = cv.getContext('webgl2', { premultipliedAlpha: true, preserveDrawingBuffer: true, antialias: false });
   if (!G) throw new Error('この PC では立体の変形と動く効果を使えません（WebGL2 がありません）');
@@ -64,7 +78,8 @@ function setup() {
     if (!i && any) G.texParameterf(G.TEXTURE_2D, any.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, G.getParameter(any.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
     return t;
   });
-  S = { cv, G, warp: prog(WARP), luma: prog(LUMA), boil: prog(BOIL), fx: prog(FX), tex };
+  const curve = G.createTexture(); G.bindTexture(G.TEXTURE_2D, curve); for (const [a, b] of [[G.TEXTURE_WRAP_S, G.CLAMP_TO_EDGE], [G.TEXTURE_WRAP_T, G.CLAMP_TO_EDGE], [G.TEXTURE_MAG_FILTER, G.LINEAR], [G.TEXTURE_MIN_FILTER, G.LINEAR]]) G.texParameteri(G.TEXTURE_2D, a, b);
+  S = { cv, G, grade: prog(GRADE), curve, luts: new Map(), warp: prog(WARP), luma: prog(LUMA), boil: prog(BOIL), fx: prog(FX), tex };
   cv.addEventListener('webglcontextlost', () => { S = null; }); // GPU がリセットされたら、次に使うときに作り直す
 }
 function begin(pr, i, img, W, H) {
@@ -108,6 +123,21 @@ export function effect(img, o) {
   const W = img.width, H = img.height, { G, cv, fx } = begin('fx', 1, img, W, H);
   for (const n of NAMES) G.uniform1f(fx.u(n), o[n] || 0);
   G.uniform2f(fx.u('R'), W, H); G.uniform2f(fx.u('C'), o.cx, o.cy); G.uniform2f(fx.u('dir'), o.dx || 0, o.dy || 0); G.uniform4f(fx.u('vw'), ...(o.view || [0, 0, 0, 0]));
+  G.bufferData(G.ARRAY_BUFFER, new Float32Array([-1, 1, 0, 1, 0, 0, 1, 1, 0, 1, 1, 0, -1, -1, 0, 1, 0, 1, 1, -1, 0, 1, 1, 1]), G.STREAM_DRAW); G.drawArrays(G.TRIANGLE_STRIP, 0, 4);
+  return cv;
+}
+// 色の仕上げ。o は grade.js の gradeAt、curve は toneBytes の結果。戻り値は img と同じ大きさ
+export function tint(img, o, curve) {
+  const { G, cv, grade: pr } = begin('grade', 1, img, img.width, img.height);
+  G.pixelStorei(G.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); G.pixelStorei(G.UNPACK_ALIGNMENT, 1);
+  G.activeTexture(G.TEXTURE1); G.bindTexture(G.TEXTURE_2D, S.curve); if (curve) G.texImage2D(G.TEXTURE_2D, 0, G.RGBA, 256, 1, 0, G.RGBA, G.UNSIGNED_BYTE, curve);
+  G.activeTexture(G.TEXTURE2);
+  if (o.lut) {
+    let t = S.luts.get(o.lut.id); if (t) G.bindTexture(G.TEXTURE_3D, t);
+    else { t = G.createTexture(); G.bindTexture(G.TEXTURE_3D, t); for (const [a, b] of [[G.TEXTURE_WRAP_S, G.CLAMP_TO_EDGE], [G.TEXTURE_WRAP_T, G.CLAMP_TO_EDGE], [G.TEXTURE_WRAP_R, G.CLAMP_TO_EDGE], [G.TEXTURE_MAG_FILTER, G.LINEAR], [G.TEXTURE_MIN_FILTER, G.LINEAR]]) G.texParameteri(G.TEXTURE_3D, a, b); G.texImage3D(G.TEXTURE_3D, 0, G.RGB8, o.lut.n, o.lut.n, o.lut.n, 0, G.RGB, G.UNSIGNED_BYTE, o.lut.bytes); S.luts.set(o.lut.id, t); }
+  }
+  G.activeTexture(G.TEXTURE0); G.pixelStorei(G.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); G.pixelStorei(G.UNPACK_ALIGNMENT, 4);
+  G.uniform1i(pr.u('cv'), 1); G.uniform1i(pr.u('lut'), 2); for (const [n, x] of Object.entries({ temp: o.temp, tint: o.tint, sh: o.shLift, hi: o.hiLift, vib: o.vib, fade: o.fade, tone: curve ? 1 : 0, amount: o.lut ? o.amount : 0, n: o.lut?.n || 2 })) G.uniform1f(pr.u(n), x);
   G.bufferData(G.ARRAY_BUFFER, new Float32Array([-1, 1, 0, 1, 0, 0, 1, 1, 0, 1, 1, 0, -1, -1, 0, 1, 0, 1, 1, -1, 0, 1, 1, 1]), G.STREAM_DRAW); G.drawArrays(G.TRIANGLE_STRIP, 0, 4);
   return cv;
 }

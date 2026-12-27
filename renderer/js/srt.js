@@ -1,16 +1,17 @@
 // 字幕ファイル（SRT・WebVTT）の読み書き（画面には触らない）
+import { plainOf } from './ruby.js';
 import { endOf } from './model.js';
 
 const stamp = (sec) => { const ms = Math.round(sec * 1000), z = (n, w = 2) => String(n).padStart(w, '0'); return `${z(Math.floor(ms / 3600000))}:${z(Math.floor(ms / 60000) % 60)}:${z(Math.floor(ms / 1000) % 60)},${z(ms % 1000, 3)}`; };
 
 // 書き出す字幕。自動字幕・読み込んだ字幕・セリフの字幕。どれもなければ、ふつうのテキスト全部
 export function subsOf(p) {
-  const see = p.clips.filter((c) => !p.hidden.includes(c.layer) && String(c.text || '').trim()), own = see.filter((c) => c.cap || (c.type === 'voice' && c.sub !== false));
+  const see = p.clips.filter((c) => !p.hidden.includes(c.layer) && plainOf(c.text).trim()), own = see.filter((c) => c.cap || (c.type === 'voice' && c.sub !== false));
   return (own.length ? own : see.filter((c) => c.type === 'text')).sort((a, b) => a.start - b.start || a.layer - b.layer);
 }
 export function toSrt(p) {
   // 空の行は字幕の区切りになるので、文の中からは除く
-  return subsOf(p).map((c, i) => `${i + 1}\r\n${stamp(c.start / p.fps)} --> ${stamp(endOf(c) / p.fps)}\r\n${c.text.split(/\r?\n/).filter((l) => l.trim()).join('\r\n')}\r\n`).join('\r\n');
+  return subsOf(p).map((c, i) => `${i + 1}\r\n${stamp(c.start / p.fps)} --> ${stamp(endOf(c) / p.fps)}\r\n${plainOf(c.text).split(/\r?\n/).filter((l) => l.trim()).join('\r\n')}\r\n`).join('\r\n');
 }
 
 const TIME = /(?:(\d+):)?(\d{1,2}):(\d{1,2})[,.](\d{1,3})\s*-->\s*(?:(\d+):)?(\d{1,2}):(\d{1,2})[,.](\d{1,3})/;

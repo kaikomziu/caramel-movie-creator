@@ -12,7 +12,10 @@ import { celAt, celImage } from './cels.js';
 import { swaysAt, bend } from './sway.js';
 import { boilAt, BOIL_KINDS } from './boil.js';
 import { hasAnchor, anchorOf, shiftOf, markOf } from './anchor.js';
-import { warp, shiver, effect, luma, mul, from2d, turn, toQuad, apply } from './gl.js';
+import { rigMat, rigMoves, giveSize, grow, at6 } from './rig.js';
+import { gradeAt, toneBytes } from './grade.js';
+import { parseRuby, layRuby } from './ruby.js';
+import { warp, shiver, effect, luma, tint, mul, from2d, turn, toQuad, apply } from './gl.js';
 import { animated, textMove, spans, rank } from './textanim.js';
 
 export const BLENDS = { 'source-over': '通常', lighter: '加算', screen: 'スクリーン', multiply: '乗算', overlay: 'オーバーレイ', 'soft-light': 'ソフトライト', darken: '比較（暗）', lighten: '比較（明）', difference: '差の絶対値' };
@@ -24,9 +27,11 @@ const ruler = canvas(1, 1).getContext('2d');
 // ---- テキスト
 const fontOf = (c, size) => `${c.italic ? 'italic ' : ''}${c.bold ? 'bold ' : ''}${size}px "${String(c.font || 'Yu Gothic UI').replace(/["\\]/g, '')}", "Yu Gothic UI", "Meiryo", sans-serif`;
 // 幅に収まるように折り返す。英単語は途中で切らず、句読点や小さい文字は行の頭に置かない
-function wrapLine(s, max, width) {
-  const out = []; let cur = '';
-  for (const w of s.match(/[!-~]+|[^!-~]/gu) || ['']) {
+// keep: ふりがなの付いた所（[始まり, 終わり]）。途中では切らない
+function wrapLine(s, max, width, keep) {
+  const out = [], words = []; let cur = '', at = 0;
+  for (const [a, b] of [...keep, [s.length, s.length]]) { words.push(...(s.slice(at, a).match(/[!-~]+|[^!-~]/gu) || [])); if (b > a) words.push(s.slice(a, b)); at = b; }
+  for (const w of words) {
     if (cur && width(cur + w) > max && !/^[、。，．,.!?！？」』）)】〉》ーぁぃぅぇぉっゃゅょァィゥェォッャュョ…]/u.test(w)) { out.push(cur.trimEnd()); cur = w.trimStart(); } else cur += w;
   }
   return [...out, cur];
@@ -34,35 +39,64 @@ function wrapLine(s, max, width) {
 const layouts = new Map();
 export function resetText() { layouts.clear(); cache.clear(); } // フォントが増えたとき
 function textLayout(c, t) {
-  const size = valueAt(c, 'size', t), gap = valueAt(c, 'spacing', t), line = valueAt(c, 'line', t), wrap = valueAt(c, 'wrap', t), font = fontOf(c, size);
-  const key = `${font}|${gap}|${line}|${wrap}|${!!c.bg}|${c.text}`;
+  const size = valueAt(c, 'size', t), gap = valueAt(c, 'spacing', t), line = valueAt(c, 'line', t), wrap = valueAt(c, 'wrap', t), small = (size * valueAt(c, 'rubyS', t)) / 100, font = fontOf(c, size);
+  const key = `${font}|${gap}|${line}|${wrap}|${!!c.bg}|${small}|${c.text}`;
   let L = layouts.get(key);
   if (L) return L;
   ruler.font = font;
   ruler.letterSpacing = `${gap}px`;
   const lh = (size * line) / 100, width = (s) => Math.max(0, ruler.measureText(s).width - (s ? gap : 0));
-  const lines = String(c.text ?? '').split('\n').flatMap((s) => (wrap > 0 && width(s) > wrap ? wrapLine(s, Math.max(size, wrap), width) : [s])).map((s) => ({ s, w: width(s) }));
+  const { s: plain, marks } = parseRuby(c.text), lines = []; let from = 0;
+  for (const s of plain.split('\n')) {
+    const keep = marks.filter((m) => m.at >= from && m.at < from + s.length).map((m) => [m.at - from, m.at - from + m.len]); let at = 0;
+    for (const q of wrap > 0 && width(s) > wrap ? wrapLine(s, Math.max(size, wrap), width, keep) : [s]) { at = Math.max(0, s.indexOf(q, at)); lines.push({ s: q, w: width(q), at: from + at }); at += q.length; }
+    from += s.length + 1;
+  }
+  // ふりがなの場所（行の左はしから）。ある文では、どの行にも同じだけ場所を空ける
+  for (const l of marks.length ? lines : []) {
+    const own = marks.filter((m) => m.at >= l.at && m.at + m.len <= l.at + l.s.length).map((m) => ({ yomi: m.yomi, chars: [...seg.segment(l.s.slice(m.at - l.at, m.at - l.at + m.len))].map((q) => { const a = m.at - l.at + q.index, x = ruler.measureText(l.s.slice(0, a)).width; return { at: a, x, w: ruler.measureText(l.s.slice(0, a + q.segment.length)).width - x - gap }; }) }));
+    if (!own.length) continue; ruler.font = fontOf(c, small); ruler.letterSpacing = '0px'; l.ruby = own.flatMap((m) => layRuby(m.chars, m.yomi, (s) => ruler.measureText(s).width, small)); ruler.font = font; ruler.letterSpacing = `${gap}px`;
+  }
   const pad = c.bg ? size * 0.25 : 0;
-  L = { size, gap, lh, lines, pad, w: Math.max(1, ...lines.map((l) => l.w)) + pad * 2, h: lh * lines.length + pad * 2 };
+  const rh = marks.length ? small : 0;
+  L = { size, gap, lh, rh, small, lines, pad, w: Math.max(1, ...lines.map((l) => l.w)) + pad * 2, h: (lh + rh) * lines.length + pad * 2, y: (i) => pad + (lh + rh) * i + rh + lh / 2 };
   if (layouts.size > 300) layouts.clear();
   layouts.set(key, L);
   return L;
+}
+// 縁と塗り。縁は外側のものから { color, w }。塗りは行ごとのグラデーションにできる
+const edgeOf = (c, t) => valueAt(c, 'strokeW', t) + valueAt(c, 'st2W', t) + valueAt(c, 'st3W', t);
+function penOf(g, c, t, L) {
+  const a = valueAt(c, 'strokeW', t), b = valueAt(c, 'st2W', t), d = valueAt(c, 'st3W', t), rows = new Map(), lines = [];
+  if (d > 0) lines.push({ color: c.st3 || '#000000', w: a + b + d }); if (b > 0) lines.push({ color: c.st2 || '#ffffff', w: a + b }); if (a > 0) lines.push({ color: c.stroke || '#000000', w: a });
+  return { lines, fill: (row) => {
+    if (!c.tg2) return c.color || '#ffffff'; let f = rows.get(row); if (f) return f;
+    const r = (valueAt(c, 'tgA', t) * Math.PI) / 180, cs = Math.cos(r), sn = Math.sin(r), w = Math.max(1, L.w - L.pad * 2), h = L.size * 0.9, k = (Math.abs(cs) * w + Math.abs(sn) * h) / 2, x = L.w / 2, y = L.y(row);
+    f = g.createLinearGradient(x - cs * k, y - sn * k, x + cs * k, y + sn * k); f.addColorStop(0, c.color || '#ffffff'); if (c.tg3) f.addColorStop(0.5, c.tg3); f.addColorStop(1, c.tg2); rows.set(row, f); return f;
+  } };
+}
+// ふりがなを描く。letters: [{ s, x, w }]、edge: 縁の太さ（塗るときは 0）
+function drawRuby(g, c, L, letters, x0, y, edge, color) {
+  g.save(); g.font = fontOf(c, L.small); g.letterSpacing = '0px'; g.textAlign = 'center'; const Y = y - L.size / 2 - L.small * 0.55;
+  for (const q of letters) { if (edge) { g.strokeStyle = color; g.lineWidth = edge * 2 * Math.min(1, (L.small / L.size) * 1.3); g.strokeText(q.s, x0 + q.x, Y, q.w * 1.001); } else { g.fillStyle = color; g.fillText(q.s, x0 + q.x, Y, q.w * 1.001); } }
+  g.restore();
 }
 function drawText(g, c, t, L) {
   if (c.bg) { g.fillStyle = c.bg; g.beginPath(); g.roundRect(0, 0, L.w, L.h, L.size * 0.12); g.fill(); }
   g.font = fontOf(c, L.size);
   g.letterSpacing = `${L.gap}px`;
   g.textBaseline = 'middle'; g.lineJoin = 'round';
-  const total = L.lines.reduce((n, l) => n + [...l.s].length, 0), sw = valueAt(c, 'strokeW', t);
+  const total = L.lines.reduce((n, l) => n + [...l.s].length, 0), pen = penOf(g, c, t, L);
   const all = Math.round((total * valueAt(c, 'reveal', t)) / 100);
-  for (const pass of sw > 0 ? ['stroke', 'fill'] : ['fill']) {
+  for (const pass of [...pen.lines, null]) {
     let left = all;
     L.lines.forEach((l, i) => {
       const ch = [...l.s], s = ch.slice(0, Math.max(0, left)).join('');
       left -= ch.length;
       if (!s) return;
-      const x = L.pad + (c.align === 'left' ? 0 : c.align === 'right' ? 1 : 0.5) * (L.w - L.pad * 2 - l.w), y = L.pad + L.lh * (i + 0.5);
-      if (pass === 'stroke') { g.strokeStyle = c.stroke || '#000000'; g.lineWidth = sw * 2; g.strokeText(s, x, y); } else { g.fillStyle = c.color || '#ffffff'; g.fillText(s, x, y); }
+      const x = L.pad + (c.align === 'left' ? 0 : c.align === 'right' ? 1 : 0.5) * (L.w - L.pad * 2 - l.w), y = L.y(i);
+      if (l.ruby) drawRuby(g, c, L, l.ruby.filter((q) => q.at < s.length), x, y, pass?.w || 0, pass?.color || pen.fill(i));
+      if (pass) { g.strokeStyle = pass.color; g.lineWidth = pass.w * 2; g.strokeText(s, x, y); } else { g.fillStyle = pen.fill(i); g.fillText(s, x, y); }
     });
   }
 }
@@ -75,7 +109,7 @@ function charsOf(c, L) {
   ruler.font = fontOf(c, L.size); ruler.letterSpacing = `${L.gap}px`;
   const list = [], box = { char: [], word: [], line: [] }; let n = 0, word = -1, line = -1;
   L.lines.forEach((l, row) => {
-    const x0 = L.pad + (c.align === 'left' ? 0 : c.align === 'right' ? 1 : 0.5) * (L.w - L.pad * 2 - l.w), y = L.pad + L.lh * (row + 0.5), starts = new Set();
+    const x0 = L.pad + (c.align === 'left' ? 0 : c.align === 'right' ? 1 : 0.5) * (L.w - L.pad * 2 - l.w), y = L.y(row), starts = new Set();
     for (const s of words.segment(l.s)) if (s.isWordLike || !s.index) starts.add(s.index); // 記号は前のことばに付ける
     let x = 0, fresh = true;
     for (const { segment: s, index } of seg.segment(l.s)) {
@@ -84,7 +118,7 @@ function charsOf(c, L) {
       if (s.trim()) {
         if (!list.length || list.at(-1).row !== row) line++;
         if (fresh) word++; fresh = false;
-        const q = { s, x: x0 + x, y, w: Math.max(1, to - x - L.gap), n: at, row, id: { char: list.length, word, line } };
+        const q = { s, x: x0 + x, y, w: Math.max(1, to - x - L.gap), n: at, row, x0, ruby: l.ruby?.filter((r) => r.at === index), id: { char: list.length, word, line } };
         for (const u of ['char', 'word', 'line']) { const b = box[u][q.id[u]] ||= [Infinity, y, -Infinity]; b[0] = Math.min(b[0], q.x); b[2] = Math.max(b[2], q.x + q.w); }
         list.push(q);
       }
@@ -97,16 +131,16 @@ function charsOf(c, L) {
 // 1 文字ずつ出る動きが付いていれば、出るのが遅れるフレーム数を late、先に消えるフレーム数を early に入れる
 export function partsOf(p, c, t, unit = 'char') {
   const L = textLayout(c, t), C = charsOf(c, L), of = new Map();
-  for (const q of C.list) { const k = q.id[unit], o = of.get(k); if (o) { o.s += ' '.repeat(Math.max(0, q.n - o.to)) + q.s; o.x1 = q.x + q.w; } else of.set(k, { s: q.s, x0: q.x, x1: q.x + q.w, y: q.y, n: q.n, ids: [] }); of.get(k).to = q.n + [...q.s].length; of.get(k).ids.push(q.id); }
+  for (const q of C.list) { const k = q.id[unit], o = of.get(k), yomi = q.ruby?.map((r) => r.s).join(''), s = yomi ? `{${q.s}|${yomi}}` : q.s; if (o) { o.s += ' '.repeat(Math.max(0, q.n - o.to)) + s; o.x1 = q.x + q.w; } else of.set(k, { s, x0: q.x, x1: q.x + q.w, y: q.y, n: q.n, ids: [] }); if (yomi) of.get(k).up = L.rh / 2; of.get(k).to = q.n + [...q.s].length; of.get(k).ids.push(q.id); }
   const sp = spans(c, C.count), turn = (s, ids) => ids.map((id) => rank(id[s.a.unit], s.n, s.a.order));
   const shown = (n) => { if (!c.keys?.reveal?.length) return 0; for (let f = 0; f < c.dur; f++) if (Math.round((C.total * valueAt(c, 'reveal', f)) / 100) > n) return f; return 0; };
-  return { w: L.w, h: L.h, size: L.size, gap: L.gap, spans: sp, list: [...of.values()].map((o) => ({ s: o.s, x: (o.x0 + o.x1 - L.w) / 2, y: o.y - L.h / 2, li: o.ids[0], late: shown(o.n) + (sp.in ? Math.min(...turn(sp.in, o.ids)) * sp.in.gap : 0), early: sp.out ? Math.max(0, sp.out.all - sp.out.dur - Math.max(...turn(sp.out, o.ids)) * sp.out.gap) : 0 })) };
+  return { w: L.w, h: L.h, size: L.size, gap: L.gap, spans: sp, list: [...of.values()].map((o) => ({ s: o.s, x: (o.x0 + o.x1 - L.w) / 2, y: o.y - L.h / 2 - (o.up || 0), li: o.ids[0], late: shown(o.n) + (sp.in ? Math.min(...turn(sp.in, o.ids)) * sp.in.gap : 0), early: sp.out ? Math.max(0, sp.out.all - sp.out.dur - Math.max(...turn(sp.out, o.ids)) * sp.out.gap) : 0 })) };
 }
 let glyph;
 function moveText(p, c, t, k, L) {
   const C = charsOf(c, L), now = textMove(c, t, c.start + t, p.fps, L.size, C.count);
   if (!now) return null;
-  const sw = valueAt(c, 'strokeW', t), all = Math.round((C.total * valueAt(c, 'reveal', t)) / 100), side = sw + L.size * 0.35, out = [];
+  const sw = edgeOf(c, t), all = Math.round((C.total * valueAt(c, 'reveal', t)) / 100), side = sw + L.size * 0.35, out = [];
   let over = 0;
   for (const q of C.list) {
     if (q.n >= all) break;
@@ -119,7 +153,7 @@ function moveText(p, c, t, k, L) {
     }
     if (a <= 0.002 || Math.abs(m[0] * m[3] - m[1] * m[2]) < 1e-6) continue;
     const edge = side + blur * 2.5;
-    for (const [x, y] of [[q.x - edge, q.y - L.lh / 2 - edge], [q.x + q.w + edge, q.y - L.lh / 2 - edge], [q.x - edge, q.y + L.lh / 2 + edge], [q.x + q.w + edge, q.y + L.lh / 2 + edge]]) {
+    for (const [x, y] of [[q.x - edge, q.y - L.lh / 2 - L.rh - edge], [q.x + q.w + edge, q.y - L.lh / 2 - L.rh - edge], [q.x - edge, q.y + L.lh / 2 + edge], [q.x + q.w + edge, q.y + L.lh / 2 + edge]]) {
       const X = m[0] * x + m[2] * y + m[4], Y = m[1] * x + m[3] * y + m[5]; over = Math.max(over, -X, -Y, X - L.w, Y - L.h);
     }
     out.push({ q, m, a: Math.min(1, a), blur, color });
@@ -127,22 +161,22 @@ function moveText(p, c, t, k, L) {
   const pad = Math.ceil(side), step = L.size, ex = Math.max(0, Math.ceil((over - pad) / step)) * step, rim = pad + ex; // はみ出すぶんだけ、まわりを広げる
   const res = Math.min(1.3 ** Math.ceil(Math.log(Math.max(0.05, k)) / Math.log(1.3)), 4096 / (L.w + rim * 2), 4096 / (L.h + rim * 2));
   const [img, g] = stage(6, (L.w + rim * 2) * res, (L.h + rim * 2) * res);
-  const style = (o) => { o.font = fontOf(c, L.size); o.letterSpacing = '0px'; o.textBaseline = 'middle'; o.lineJoin = 'round'; o.strokeStyle = c.stroke || '#000000'; o.lineWidth = sw * 2; };
+  const style = (o) => { o.font = fontOf(c, L.size); o.letterSpacing = '0px'; o.textBaseline = 'middle'; o.lineJoin = 'round'; };
+  // 1 文字分（ふりがなも）。pass が無ければ塗る
+  const mark = (o, pen, { q, color }, pass) => { if (q.ruby?.length) drawRuby(o, c, L, q.ruby, q.x0, q.y, pass?.w || 0, pass?.color || color || pen.fill(q.row)); if (pass) { o.strokeStyle = pass.color; o.lineWidth = pass.w * 2; o.strokeText(q.s, q.x, q.y); } else { o.fillStyle = color || pen.fill(q.row); o.fillText(q.s, q.x, q.y); } };
   g.save(); g.scale(res, res); g.translate(rim, rim); style(g);
   if (c.bg) { g.globalAlpha = now.back; g.fillStyle = c.bg; g.beginPath(); g.roundRect(0, 0, L.w, L.h, L.size * 0.12); g.fill(); g.globalAlpha = 1; }
   const solid = out.filter((o) => o.a >= 0.999 && o.blur < 0.3);
   const each = (o, fn) => { g.save(); g.transform(...o.m); fn(); g.restore(); };
-  if (sw > 0) for (const o of solid) each(o, () => g.strokeText(o.q.s, o.q.x, o.q.y));
-  for (const o of solid) each(o, () => { g.fillStyle = o.color || c.color || '#ffffff'; g.fillText(o.q.s, o.q.x, o.q.y); });
+  const pen = penOf(g, c, t, L); for (const pass of [...pen.lines, null]) for (const o of solid) each(o, () => mark(g, pen, o, pass));
   // 薄い文字とぼけた文字は、縁と重なって濃くならないように、別に描いてから置く
   for (const o of out) if (!solid.includes(o)) {
-    const w = Math.ceil((o.q.w + side * 2) * res), h = Math.ceil((L.lh + side * 2) * res);
+    const w = Math.ceil((o.q.w + side * 2) * res), h = Math.ceil((L.lh + L.rh + side * 2) * res);
     if (!glyph || glyph.width < w || glyph.height < h) glyph = canvas(Math.max(w, glyph?.width || 0), Math.max(h, glyph?.height || 0));
     const j = glyph.getContext('2d');
-    j.setTransform(1, 0, 0, 1, 0, 0); j.clearRect(0, 0, glyph.width, glyph.height); j.scale(res, res); j.translate(side - o.q.x, side + L.lh / 2 - o.q.y); style(j);
-    if (sw > 0) j.strokeText(o.q.s, o.q.x, o.q.y);
-    j.fillStyle = o.color || c.color || '#ffffff'; j.fillText(o.q.s, o.q.x, o.q.y);
-    each(o, () => { g.globalAlpha = o.a; if (o.blur >= 0.3) g.filter = `blur(${o.blur * res}px)`; g.drawImage(glyph, 0, 0, w, h, o.q.x - side, o.q.y - L.lh / 2 - side, w / res, h / res); });
+    j.setTransform(1, 0, 0, 1, 0, 0); j.clearRect(0, 0, glyph.width, glyph.height); j.scale(res, res); j.translate(side - o.q.x, side + L.lh / 2 + L.rh - o.q.y); style(j);
+    const own = penOf(j, c, t, L); for (const pass of [...own.lines, null]) mark(j, own, o, pass);
+    each(o, () => { g.globalAlpha = o.a; if (o.blur >= 0.3) g.filter = `blur(${o.blur * res}px)`; g.drawImage(glyph, 0, 0, w, h, o.q.x - side, o.q.y - L.lh / 2 - L.rh - side, w / res, h / res); });
   }
   g.restore();
   return { img, pad: rim, ex, res, w: L.w, h: L.h };
@@ -177,6 +211,7 @@ export function sizeOf(p, c, t) {
   const m = c.type === 'flip' ? picOf(p, c, t) || p : mediaOf(p, c), s = Math.min(p.width / m.width, p.height / m.height); // 絵がないときは画面の大きさ
   return { w: m.width * s, h: m.height * s };
 }
+giveSize(sizeOf);
 // 画面上の枠（つかんで動かす表示用）
 export function boxOf(p, c, t) {
   const s = sizeOf(p, c, t), n = nudge(p, c, t), k = (valueAt(c, 'scale', t) / 100) * n.scale, rot = ((valueAt(c, 'rotation', t) + n.rot) * Math.PI) / 180, [ax, ay] = shiftOf(c, anchorOf(c, t, s.w, s.h), k * n.sx, k * n.sy, rot);
@@ -233,11 +268,11 @@ function vector(p, c, t, k) {
     return { img, pad: 0, res, w, h };
   }
   const line = c.type === 'shape' && OPEN.includes(c.shape);
-  const sw = valueAt(c, 'strokeW', t), pad = Math.ceil(isText(c) ? sw + L.size * 0.35 : line ? sw * 2.5 + 1 : sw / 2 + 1);
+  const sw = valueAt(c, 'strokeW', t), pad = Math.ceil(isText(c) ? edgeOf(c, t) + L.size * 0.35 : line ? sw * 2.5 + 1 : sw / 2 + 1);
   // 拡大のたびに描き直さないよう、細かさは段階で上げる
   const res = Math.min(1.3 ** Math.ceil(Math.log(Math.max(0.05, k)) / Math.log(1.3)), 4096 / (w + pad * 2), 4096 / (h + pad * 2));
-  const ids = isText(c) ? ['size', 'spacing', 'line', 'wrap', 'reveal', 'strokeW'] : ['w', 'h', 'strokeW', 'radius', 'trimA', 'trimB', 'trimO'];
-  const key = JSON.stringify([c.type, c.text, c.font, c.bold, c.italic, c.align, c.color, c.stroke, c.bg, c.shape, c.fill, c.dash, c.headA, c.headB, c.path, res, ...ids.map((i) => valueAt(c, i, t))]);
+  const ids = isText(c) ? ['size', 'spacing', 'line', 'wrap', 'reveal', 'strokeW', 'rubyS', 'st2W', 'st3W', 'tgA'] : ['w', 'h', 'strokeW', 'radius', 'trimA', 'trimB', 'trimO'];
+  const key = JSON.stringify([c.type, c.text, c.font, c.bold, c.italic, c.align, c.color, c.stroke, c.st2, c.st3, c.tg2, c.tg3, c.bg, c.shape, c.fill, c.dash, c.headA, c.headB, c.path, res, ...ids.map((i) => valueAt(c, i, t))]);
   let r = cache.get(key);
   if (r) cache.delete(key);
   else {
@@ -442,12 +477,14 @@ function drawCore(g, p, it, q, getImage, z, plain) {
     o.scale(q * k * n.sx * (c.flipH ? -1 : 1), q * k * n.sy * (c.flipV ? -1 : 1));
     if (an) o.translate(-an[0], -an[1]);
   };
-  const fx = effects(c, t, q * z, (d.blur + n.blur) * q * z, n), lv = lively(p, c, t, n, d, (q * z * p.height) / 1080, q), T = g.getTransform();
+  const fx = effects(c, t, q * z, (d.blur + n.blur) * q * z, n), lv = lively(p, c, t, n, d, (q * z * p.height) / 1080, q), gr = gradeAt(p, c, t), T = g.getTransform();
   const W = g.canvas.width, H = g.canvas.height, spot = () => { g.save(); place(g); const m = g.getTransform(); g.restore(); return m; };
   // 動く効果を掛けてから、画面に置く。src は画面と同じ大きさの絵
   const put = (src, l, w, h) => {
+    const keep = () => { if (src !== l.canvas) { l.setTransform(1, 0, 0, 1, 0, 0); l.clearRect(0, 0, W, H); l.drawImage(src, 0, 0); } }; // GPU の絵は、次に使う前に写す
+    if (gr) { keep(); src = tint(l.canvas, gr, gr.tone && toneBytes(gr.tone)); }
     if (lv) {
-      const m = spot(); if (src !== l.canvas) { l.setTransform(1, 0, 0, 1, 0, 0); l.clearRect(0, 0, W, H); l.drawImage(src, 0, 0); }
+      const m = spot(); keep();
       src = effect(l.canvas, { ...lv, cx: m.e, cy: m.f, rad: Math.max(1, (Math.hypot(w, h) / 2) * q * k * z) });
     }
     blit(g, { canvas: src }, { alpha, op, filter: fx.filter });
@@ -457,7 +494,7 @@ function drawCore(g, p, it, q, getImage, z, plain) {
   if (c.type === 'group') {
     const inner = (o) => { place(o); o.translate(-p.width / 2 - (c.px || 0), -p.height / 2 - (c.py || 0)); o.scale(1 / q, 1 / q); drawList(o, p, it.children, q, getImage, z * k); };
     const deep = deepOf(p, c, t, c.pw, c.ph, k, n, d);
-    if (alpha === 1 && op === 'source-over' && fx.filter === 'none' && !fx.glow && !c.mask && !lv && !deep && !it.children.some((k) => k.c.type === 'adjust')) inner(g); // 何も掛けないなら直接描く（速い）
+    if (alpha === 1 && op === 'source-over' && fx.filter === 'none' && !fx.glow && !c.mask && !lv && !gr && !deep && !it.children.some((k) => k.c.type === 'adjust')) inner(g); // 何も掛けないなら直接描く（速い）
     else {
       const l = layer(g), base0 = g.getTransform();
       l.setTransform(base0); l.save(); inner(l); l.restore();
@@ -526,7 +563,7 @@ function drawCore(g, p, it, q, getImage, z, plain) {
     }
     img = s;
   }
-  if (deep || lv) {
+  if (deep || lv || gr) {
     const l = layer(g); let src = l.canvas;
     if (deep) src = warp(img, mul(mul(from2d(spot()), deep), [fw, 0, -w / 2 - pad, 0, fh, -h / 2 - pad, 0, 0, 1]), W, H);
     else { l.save(); l.setTransform(T); place(l); l.imageSmoothingQuality = 'high'; l.drawImage(img, -w / 2 - pad, -h / 2 - pad, fw, fh); l.restore(); }
@@ -556,12 +593,16 @@ function pose(p, it) {
     if (type === 'spin' && role !== 'under') { s *= e; r -= Math.PI * (1 - e); }
   }
   if (hasAnchor(it.c)) { const z = sizeOf(p, it.c, it.t), [ax, ay] = shiftOf(it.c, anchorOf(it.c, it.t, z.w, z.h), s, s, r); x += ax; y += ay; }
+  const m = it.c.rig && rigMat(p, it.c, it.c.start + it.t); // 親と一緒に動くぶん
+  if (m) { [x, y] = at6(m, [x + W / 2 + (it.c.px || 0), y + H / 2 + (it.c.py || 0)]); s *= grow(m); r += Math.atan2(m[1], m[0]); }
   return [x, y, s, r];
 }
+// 親子付けの変形を掛ける。戻り値は拡大率
+function ride(o, p, it, q) { const m = it.c.rig && rigMat(p, it.c, it.c.start + it.t); if (m) o.transform(m[0], m[1], m[2], m[3], m[4] * q, m[5] * q); return grow(m); }
 const moving = (c) => c.tin || c.tout || nudges(c) || ['x', 'y', 'scale', 'rotation', 'anX', 'anY'].some((i) => c.keys?.[i]?.length > 1);
 function drawBlur(g, p, it, q, getImage, z) {
   const { c } = it, open = valueAt(c, 'mb', it.t) / 100, f = c.start + it.t;
-  if (!open || !moving(c)) return false;
+  if (!open || !(moving(c) || rigMoves(p, c))) return false;
   const at = (d) => {
     const t = Math.max(Math.min(0, it.t), it.t + d);
     if (it.mod?.dt) return { ...it, t };
@@ -576,7 +617,7 @@ function drawBlur(g, p, it, q, getImage, z) {
   const sum = layer(g, true), one = layer(g), T = g.getTransform();
   for (let i = 0; i < n; i++) {
     one.setTransform(1, 0, 0, 1, 0, 0); one.clearRect(0, 0, one.canvas.width, one.canvas.height); one.setTransform(T);
-    drawCore(one, p, at(open * ((i + 0.5) / n - 0.5)), q, getImage, z, true);
+    const e = at(open * ((i + 0.5) / n - 0.5)), k = ride(one, p, e, q); drawCore(one, p, e, q, getImage, z * k, true);
     blit(sum, one, { alpha: 1 / n, op: 'lighter' });
   }
   blit(g, sum, { op: blendOf(c) });
@@ -593,14 +634,15 @@ export function lookThrough(o, p, v, q = 1, turn = Math.PI / 180) {
 function adjust(g, p, it, q, z) {
   const { c, t } = it, v = (id) => valueAt(c, id, t), W = g.canvas.width, H = g.canvas.height, T = g.getTransform(), alpha = (v('opacity') / 100) * it.trans.reduce((k, r) => k * (r.role === 'under' ? 1 - r.k : r.k), 1), u = q * z;
   if (alpha <= 0) return;
-  const none = { gl: 0, zb: 0, sb: 0, dx: 0, dy: 0, wh: 0, cell: 0, view: null }, fx = effects(c, t, u), lv = lively(p, c, t, none, none, (u * p.height) / 1080, q), mosaic = v('mosaic');
-  if (fx.filter === 'none' && !fx.glow && !lv && mosaic < 1) return;
+  const none = { gl: 0, zb: 0, sb: 0, dx: 0, dy: 0, wh: 0, cell: 0, view: null }, fx = effects(c, t, u), lv = lively(p, c, t, none, none, (u * p.height) / 1080, q), mosaic = v('mosaic'), gr = gradeAt(p, c, t);
+  if (fx.filter === 'none' && !fx.glow && !lv && !gr && mosaic < 1) return;
   const a = layer(g), b = layer(g); a.drawImage(g.canvas, 0, 0); let src = a.canvas;
   const mid = new DOMPoint((p.width / 2) * q, (p.height / 2) * q).matrixTransform(T);
   if (mosaic >= 1) {
     const w = Math.max(1, Math.round(W / (mosaic + 1) / u)), h = Math.max(1, Math.round(H / (mosaic + 1) / u)), [s, sg] = stage(2, w, h);
     sg.imageSmoothingQuality = 'high'; sg.drawImage(src, 0, 0, w, h); a.clearRect(0, 0, W, H); a.imageSmoothingEnabled = false; a.drawImage(s, 0, 0, w, h, 0, 0, W, H); a.imageSmoothingEnabled = true;
   }
+  if (gr) { src = tint(src, gr, gr.tone && toneBytes(gr.tone)); a.save(); a.setTransform(1, 0, 0, 1, 0, 0); a.globalCompositeOperation = 'copy'; a.drawImage(src, 0, 0); a.restore(); src = a.canvas; }
   if (lv) src = effect(src, { ...lv, cx: mid.x, cy: mid.y, rad: (Math.hypot(p.width, p.height) / 2) * u });
   blit(b, { canvas: src }, { filter: fx.filter });
   if (g.solid && fx.filter.includes('blur(')) for (let i = 0; i < 5; i++) b.drawImage(b.canvas, 0, 0); // ぼかすと画面の端が透ける。同じ絵を重ねて、色を変えずに透けをなくす
@@ -616,7 +658,11 @@ function drawList(g, p, items, q, getImage, z, cam) {
   const one = (o, it, plain) => {
     const k = cam ? valueAt(it.c, 'cam', it.t) / 100 : 0, view = k > 0 && camFor(cam, k), n = view ? z * view.zoom : z;
     if (view) { o.save(); lookThrough(o, p, view, q); }
-    for (const e of copies(p, it) || [it]) if (!(it.c.mblur && drawBlur(o, p, e, q, getImage, n))) drawCore(o, p, e, q, getImage, n, plain);
+    for (const e of copies(p, it) || [it]) {
+      if (it.c.mblur && drawBlur(o, p, e, q, getImage, n)) continue;
+      if (!it.c.rig) { drawCore(o, p, e, q, getImage, n, plain); continue; }
+      o.save(); const k = ride(o, p, e, q); drawCore(o, p, e, q, getImage, n * k, plain); o.restore();
+    }
     if (view) o.restore();
   };
   // 切り抜きの土台。「下の形で切り抜く」が続くときは、同じ土台を使う
@@ -629,7 +675,7 @@ function drawList(g, p, items, q, getImage, z, cam) {
     if (it.c.matte && below) {
       const a = layer(g), b = layer(g);
       a.setTransform(g.getTransform()); b.setTransform(g.getTransform());
-      one(a, it, true); one(b, below, true);
+      one(a, it, true); one(b, it.c.matteInk && isText(below.c) ? bare(below) : below, true);
       blit(a, it.c.matteL ? { canvas: luma(b.canvas) } : b, { op: it.c.matteInv ? 'destination-out' : 'destination-in' }); blit(g, a, { op: blendOf(it.c) });
       done(a); done(b); continue;
     }
@@ -638,6 +684,11 @@ function drawList(g, p, items, q, getImage, z, cam) {
   }
 }
 
+// 文字の塗りの形だけを土台にする（縁・背景・影・光を除く）
+function bare(it) {
+  const c = { ...it.c, bg: it.c.bg && '#00000000' }; for (const id of ['strokeW', 'st2W', 'st3W', 'shadow', 'glow']) { c[id] = 0; if (c.keys?.[id]) { c.keys = { ...c.keys }; delete c.keys[id]; } if (c.rep?.[id]) { c.rep = { ...c.rep }; delete c.rep[id]; } }
+  return { ...it, c };
+}
 // カメラのブレを何枚で描くか（動いていなければ 0）
 function camBlur(p, c, f, q) {
   const open = valueAt(c, 'mb', f - c.start) / 100, a = cameraAt(p, f - open / 2, c), b = cameraAt(p, f + open / 2, c), r = Math.hypot(p.width, p.height) / 2;

@@ -4,7 +4,7 @@ import { beatOf, beatsIn, nearBeat } from './beat.js';
 import { keyTimes, moveKeys, inLen, outLen, srcTime, lvOf } from './anim.js';
 import { layerName } from './model.js';
 
-const HEAD = 74, RULER = 30, ROW = 28, EDGE = 7;
+const HEAD = 74, RULER = 30, ROW = 28, EDGE = 7, WAVE = 512;
 const COLORS = { video: ['#8c5222', '#d68534'], audio: ['#3f663d', '#6ea66a'], image: ['#3f5e7e', '#6b93bd'], text: ['#7a3f56', '#c86f8f'], shape: ['#574573', '#9a7bc4'], group: ['#6a6136', '#c2b25c'], voice: ['#2f6663', '#5bb0a9'], particle: ['#6b5a2c', '#d9b54a'], wave: ['#34586b', '#62a9c9'], deco: ['#4f6239', '#a3c76f'], flip: ['#2f5a78', '#6fb4e0'], draw: ['#7a4a3a', '#e8956f'], adjust: ['#4d4a63', '#a9a3dc'], camera: ['#7a3f4c', '#d97f92'], missing: ['#5e2824', '#d2453c'] };
 
 export class Timeline {
@@ -300,6 +300,29 @@ export class Timeline {
     g.fillStyle = '#ece6df'; g.textAlign = 'center'; g.fillText('レイヤー', HEAD / 2, RULER / 2); g.textAlign = 'left';
   }
 
+  // 波形。棒の数が多くて描くのが重いので、幅 512 px ごとの絵にして覚えておき、動かしている間は貼るだけにする
+  wave(c, pk, fg, x, y, w, vw) {
+    const { app, g, ppf } = this, dpr = devicePixelRatio, p = app.project, h = Math.round((ROW - 1) * dpr), x0 = Math.round(x * dpr), y0 = Math.round(y * dpr), end = Math.ceil(w * dpr);
+    const all = this.waves ||= new Map(), key = JSON.stringify([c.mediaId, pk.length, fg, ppf, dpr, p.fps, c.in, c.speed, c.curve, c.rev, c.frz, c.volume, c.lv]);
+    g.save(); g.setTransform(1, 0, 0, 1, 0, 0);
+    for (let n = Math.max(0, Math.floor((HEAD * dpr - x0) / WAVE)); n * WAVE < end && x0 + n * WAVE < vw * dpr; n++) {
+      const id = `${key}|${n}`; let cv = all.get(id);
+      if (cv) all.delete(id); // 最近使ったものを後ろへ
+      else {
+        cv = new OffscreenCanvas(WAVE, h); const q = cv.getContext('2d'), gain = (c.volume / 100) * lvOf(c), at = (i) => Math.floor(srcTime(p, c, (n * WAVE + i) / dpr / ppf) * 50);
+        q.fillStyle = `${fg}aa`; q.beginPath();
+        for (let i = 0, a = at(0); i < WAVE; i++) {
+          const b = at(i + 1); let v = 0; for (let k = a; k < Math.max(a + 1, b); k++) v = Math.max(v, pk[k] || 0); a = b;
+          const hh = Math.min(1, (v / 255) * gain) * (ROW - 3) * dpr; if (hh > 0.3) q.rect(i, h - hh, 1, hh);
+        }
+        q.fill();
+      }
+      all.set(id, cv); g.drawImage(cv, x0 + n * WAVE, y0);
+    }
+    g.restore();
+    while (all.size > 300) all.delete(all.keys().next().value);
+  }
+
   clip(c, x, y, vw, vh) {
     const { app, g, ppf } = this, w = Math.max(1, c.dur * ppf);
     if (x > vw || x + w < HEAD || y > vh || y + ROW < RULER) return;
@@ -310,17 +333,7 @@ export class Timeline {
     g.beginPath(); g.roundRect(x, y, w, ROW - 1, Math.min(4, w / 3)); g.clip();
     g.fillStyle = bg; g.fillRect(x, y, w, ROW - 1);
     const pk = m && app.peaks.get(m.id);
-    if (pk?.length) { // 波形
-      g.fillStyle = `${fg}aa`; g.beginPath();
-      const from = Math.max(HEAD, Math.floor(x)), to = Math.min(vw, x + w);
-      for (let i = from; i < to; i++) {
-        const a = Math.floor(srcTime(app.project, c, (i - x) / ppf) * 50), b = Math.max(a + 1, Math.floor(srcTime(app.project, c, (i + 1 - x) / ppf) * 50));
-        let v = 0; for (let k = a; k < b; k++) v = Math.max(v, pk[k] || 0);
-        const hh = (Math.min(1, (v / 255) * (c.volume / 100) * lvOf(c))) * (ROW - 3);
-        if (hh > 0.3) g.rect(i, y + ROW - 1 - hh, 1, hh);
-      }
-      g.fill();
-    }
+    if (pk?.length) this.wave(c, pk, fg, x, y, w, vw);
     // 切り替えの範囲
     g.fillStyle = '#fff1dc55';
     for (const [n, a, b] of [[inLen(c), x, 1], [outLen(app.project, c), x + w, -1]]) if (n) { g.beginPath(); g.moveTo(a, y); g.lineTo(a + n * ppf * b, y); g.lineTo(a, y + ROW - 1); g.fill(); }

@@ -1,4 +1,5 @@
 // 設定欄のフォント選び。名前で探せて、その文字のまま見本が出る
+import { plainOf } from './ruby.js';
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
 const read = (k) => { try { return JSON.parse(localStorage.getItem(k)) || []; } catch { return []; } };
 const write = (k, v) => localStorage.setItem(k, JSON.stringify(v));
@@ -29,7 +30,7 @@ export function openFontPick(anchor, o) {
   let star = new Set(read('fontStar')), kind = 'all', rows = [], at = -1;
   const box = el('div'), q = el('input'), tabs = el('div', 'fptabs'), list = el('div', 'fplist'), foot = el('button', 'wide', 'Google Fonts や BOOTH で探す...');
   box.id = 'fontPick'; q.type = 'text'; q.placeholder = 'フォントを探す'; q.setAttribute('aria-label', 'フォントを探す');
-  const sample = (o.text || '').replace(/\s+/g, ' ').trim().slice(0, 14) || 'あア永遠 ABC';
+  const sample = plainOf(o.text).replace(/\s+/g, ' ').trim().slice(0, 14) || 'あア永遠 ABC';
   const point = (i) => { rows[at]?.classList.remove('at'); at = Math.max(0, Math.min(rows.length - 1, i)); rows[at]?.classList.add('at'); rows[at]?.scrollIntoView({ block: 'nearest' }); };
   const pick = (f) => { write('fontRecent', [f, ...read('fontRecent').filter((k) => k !== f)].slice(0, 12)); shut(); o.pick(f); };
   const draw = () => {

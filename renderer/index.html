@@ -38,7 +38,7 @@
       <input id="say" type="text" placeholder="セリフを打って Enter（V）" aria-label="セリフ">
       <button id="sayAdd" class="primary">再生位置に追加</button><button data-act="script" title="台本からまとめて入れる">台本からまとめて入れる...</button>
       <h3>字幕</h3>
-      <button data-act="caption" title="動画の声を文字にして、字幕を並べる">動画の声から自動字幕...</button><button data-act="fromSrt">字幕ファイル（SRT）を読み込む...</button>
+      <button data-act="caption" title="動画の声を文字にして、字幕を並べる">動画の声から自動字幕...</button><button data-act="fromSrt">字幕ファイル（SRT）を読み込む...</button><button data-act="subs" title="字幕とセリフを表に並べて、文字と時刻をまとめて直す（Ctrl+B）">字幕の表で直す</button>
       <p class="note">見た目は、置いたあとに右の設定で変えられます。</p>
     </div>
     <div data-page="motion" class="page" hidden><canvas class="demo" id="motionDemo"></canvas><div id="motionList" class="grid2"></div></div>
@@ -71,7 +71,7 @@
       <input id="seek" type="range" min="0" max="0" value="0" aria-label="再生位置">
       <div class="times"><output id="tc">00:00:00.00</output><span id="tcAll"></span></div>
       <div class="plays"><button data-act="home" title="先頭 (Home)"><svg viewBox="0 0 16 16"><path d="M1 2h2v12H1zM10 2v5h5v2h-5v5L4 8z"/></svg></button><button data-act="prevEdge" title="前の切れ目 (↑)"><svg viewBox="0 0 16 16"><path d="M8 2v12L1 8zM15 2v12L8 8z"/></svg></button><button data-act="prev" title="1 フレーム戻る (←)"><svg viewBox="0 0 16 16"><path d="M10 2v12L2 8zM12 2h2v12h-2z"/></svg></button><button data-act="play" id="playBtn" title="再生 / 一時停止 (Space)"><svg viewBox="0 0 16 16"><path id="playIcon" d="M3 1l11 7-11 7z"/></svg></button><button data-act="next" title="1 フレーム進む (→)"><svg viewBox="0 0 16 16"><path d="M6 2v12l8-6zM2 2h2v12H2z"/></svg></button><button data-act="nextEdge" title="次の切れ目 (↓)"><svg viewBox="0 0 16 16"><path d="M1 2v12l7-6zM8 2v12l7-6z"/></svg></button><button data-act="end" title="末尾 (End)"><svg viewBox="0 0 16 16"><path d="M13 2h2v12h-2zM6 2v5H1v2h5v5l6-6z"/></svg></button></div>
-      <div class="looksat"><button data-act="loop" id="loopBtn" title="くり返し再生 (L)。範囲は I と O で決める" aria-label="くり返し再生" aria-pressed="false"><svg viewBox="0 0 16 16" class="ln"><path d="M4 11.500a4.500 4.500 0 010-7h7M9 2l2.500 2.500L9 7M12 4.500a4.500 4.500 0 010 7H5M7 9l-2.500 2.500L7 14"/></svg></button><select id="pq" title="プレビューの細かさ（書き出しには影響しません）" aria-label="プレビューの細かさ"><option value="0">自動</option><option value="1">きれい</option><option value="0.5">軽い</option><option value="0.25">とても軽い</option></select><input id="vol" type="range" min="0" max="100" value="100" title="プレビューの音量（書き出しには影響しません）" aria-label="プレビューの音量"></div>
+      <div class="looksat"><span class="pair"><button data-act="guides" id="guideBtn" title="ガイド線・方眼 (H)。書き出しには出ない" aria-label="ガイド線・方眼" aria-pressed="false"><svg viewBox="0 0 16 16" class="ln"><path d="M2 2h12v12H2zM6 2v12M10 2v12M2 6h12M2 10h12"/></svg></button><button id="guideMore" title="ガイドの種類を選ぶ" aria-label="ガイドの種類を選ぶ">▾</button></span><button data-act="loop" id="loopBtn" title="くり返し再生 (L)。範囲は I と O で決める" aria-label="くり返し再生" aria-pressed="false"><svg viewBox="0 0 16 16" class="ln"><path d="M4 11.500a4.500 4.500 0 010-7h7M9 2l2.500 2.500L9 7M12 4.500a4.500 4.500 0 010 7H5M7 9l-2.500 2.500L7 14"/></svg></button><select id="pq" title="プレビューの細かさ（書き出しには影響しません）" aria-label="プレビューの細かさ"><option value="0">自動</option><option value="1">きれい</option><option value="0.5">軽い</option><option value="0.25">とても軽い</option></select><input id="vol" type="range" min="0" max="100" value="100" title="プレビューの音量（書き出しには影響しません）" aria-label="プレビューの音量"></div>
     </div>
   </section>
   <div class="split v" data-split="rw" title="ドラッグで広さを変える（ダブルクリックで元に戻す）"></div>
@@ -92,6 +92,7 @@
       <button id="snapBtn" data-act="snap" title="切れ目や再生位置への吸い付き (N)" aria-label="吸い付き"><svg viewBox="0 0 16 16" class="ln"><path d="M3 2.500v5a5 5 0 0010 0v-5h-3v5a2 2 0 01-4 0v-5zM3 5h3M10 5h3"/></svg><span>吸い付き</span></button><i></i>
       <button data-act="zoomOut" title="タイムラインを縮小 (Ctrl+-)" aria-label="タイムラインを縮小 (Ctrl+-)"><svg viewBox="0 0 16 16" class="ln"><path d="M3 8h10"/></svg></button><input id="tlZoom" type="range" min="0" max="100" step="0.1" aria-label="タイムラインの拡大率" title="タイムラインの拡大率（Ctrl+ホイール）"><button data-act="zoomIn" title="タイムラインを拡大 (Ctrl++)" aria-label="タイムラインを拡大 (Ctrl++)"><svg viewBox="0 0 16 16" class="ln"><path d="M8 2.500v11M2.500 8h11"/></svg></button><button data-act="zoomFit" title="全体を表示 (Ctrl+0)" aria-label="全体を表示 (Ctrl+0)"><svg viewBox="0 0 16 16" class="ln"><path d="M1.500 5V2.500H5M11 2.500h3.500V5M14.500 11v2.500H11M5 13.500H1.500V11"/></svg></button>
     </div>
+    <div id="subs" hidden></div>
     <div id="tl" tabindex="0"><canvas id="tlc"></canvas><div id="tlSpace"></div></div>
   </section>
 </main>

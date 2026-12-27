@@ -1,7 +1,9 @@
 // プロジェクトのデータと、カット編集の計算（画面には触らない）
 // 時間は start / dur がフレーム数、in（素材のどこから使うか）は秒
+import { plainOf } from './ruby.js';
 import { shiftKeys, scaleKeys, srcTime, timeAt, curveMean, valueAt } from './anim.js';
 import { scaleClip } from './clipanim.js';
+import { rename } from './rig.js';
 import { PARTICLES } from './particles.js';
 import { DECOS } from './deco.js';
 import { scaleText } from './textanim.js';
@@ -24,7 +26,7 @@ export const kindOf = (p, c) => { if (c.type) return c.type; const m = mediaOf(p
 export const isStill = (p, c) => (!!c.type && c.type !== 'voice') || mediaOf(p, c)?.kind === 'image';
 export const SHAPES = { rect: '四角', ellipse: '丸', triangle: '三角', star: '星', hexagon: '六角形', heart: 'ハート', arrow: '矢印', stroke: '線・矢印', pen: '手描きの線' };
 export const isLine = (c) => c.shape === 'stroke' || c.shape === 'pen'; // 塗りのない、線だけの図形
-export const nameOf = (p, c) => (c.type === 'camera' ? 'カメラ' : c.type === 'adjust' ? '調整レイヤー' : c.type === 'group' ? `グループ（${p.clips.filter((k) => k.parent === c.gid).length} 個）` : c.type === 'text' || c.type === 'voice' ? (c.type === 'voice' && c.who ? `${c.who}: ` : '') + (c.text || '').replace(/\s+/g, ' ') || '（空のテキスト）' : c.type === 'shape' ? SHAPES[c.shape] : c.type === 'particle' ? PARTICLES[c.ptKind]?.name || '粒' : c.type === 'wave' ? '音の波形' : c.type === 'deco' ? DECOS[c.dcKind]?.name || '飾り' : c.type === 'flip' ? `絵の切り替え（${c.pics.length} 枚）` : c.type === 'draw' ? `コマ描き（${c.cels.length} コマ）` : mediaOf(p, c)?.name ?? '?');
+export const nameOf = (p, c) => (c.type === 'camera' ? 'カメラ' : c.type === 'adjust' ? '調整レイヤー' : c.type === 'group' ? `グループ（${p.clips.filter((k) => k.parent === c.gid).length} 個）` : c.type === 'text' || c.type === 'voice' ? (c.type === 'voice' && c.who ? `${c.who}: ` : '') + plainOf(c.text).replace(/\s+/g, ' ') || '（空のテキスト）' : c.type === 'shape' ? SHAPES[c.shape] : c.type === 'particle' ? PARTICLES[c.ptKind]?.name || '粒' : c.type === 'wave' ? '音の波形' : c.type === 'deco' ? DECOS[c.dcKind]?.name || '飾り' : c.type === 'flip' ? `絵の切り替え（${c.pics.length} 枚）` : c.type === 'draw' ? `コマ描き（${c.cels.length} コマ）` : mediaOf(p, c)?.name ?? '?');
 
 // 素材の残りから決まる最大の長さ
 export function maxDur(p, c) {
@@ -46,7 +48,8 @@ export function addText(p, start, layer = 0) {
   return place(p, { type: 'text', text: 'テキスト', font: 'Yu Gothic UI', bold: true, color: '#ffffff', stroke: '#000000', strokeW: 6, align: 'center', size: Math.round(p.height / 10) }, p.fps * 3, start, layer);
 }
 // セリフ。素材（読み上げた音声）と字幕を 1 つのクリップで持つ。同じ話し手の前のセリフがあれば、見た目と声の設定を引き継ぐ
-export const VOICE_STYLE = ['font', 'bold', 'italic', 'color', 'stroke', 'strokeW', 'bg', 'align', 'size', 'spacing', 'line', 'wrap', 'x', 'y', 'scale', 'rotation', 'anX', 'anY', 'opacity', 'volume', 'sub', 'shadow', 'shadowColor', 'shadowD', 'shadowB', 'glow', 'blend', 'cam', 'ain', 'aout', 'aloop', 'cin', 'cout', 'cloop'];
+export const TEXT_DECO = ['rubyS', 'st2', 'st2W', 'st3', 'st3W', 'tg2', 'tg3', 'tgA'];
+export const VOICE_STYLE = ['font', 'bold', 'italic', 'color', 'stroke', 'strokeW', ...TEXT_DECO, 'bg', 'align', 'size', 'spacing', 'line', 'wrap', 'x', 'y', 'scale', 'rotation', 'anX', 'anY', 'opacity', 'volume', 'sub', 'shadow', 'shadowColor', 'shadowD', 'shadowB', 'glow', 'blend', 'cam', 'ain', 'aout', 'aloop', 'cin', 'cout', 'cloop'];
 export function addVoice(p, media, v, start, layer = 0) {
   const before = p.clips.filter((c) => c.type === 'voice' && c.who === v.who).sort((a, b) => b.start - a.start);
   const from = before.find((c) => c.start <= start) || before[0];
@@ -127,7 +130,7 @@ export const addDraw = (p, start, layer = 0) => place(p, { type: 'draw', cw: p.w
 
 // テキストをばらす。見た目と動きは、まとめ役のグループに移すので、全体の絵は変わらない
 // parts: compositor.js の partsOf の結果。when(何番目, 数) は、出るのを遅らせるフレーム数
-const LETTERS = ['font', 'bold', 'italic', 'color', 'stroke', 'strokeW', 'size', 'spacing', 'line', 'aloop'];
+const LETTERS = ['font', 'bold', 'italic', 'color', 'stroke', 'strokeW', ...TEXT_DECO, 'size', 'spacing', 'line', 'aloop'];
 const ONLY_TEXT = [...LETTERS, 'text', 'bg', 'align', 'wrap', 'reveal', 'ain', 'aout', 'cap', 'sub', 'who', 'voice', 'yomi', 'mediaId', 'cropL', 'cropR', 'cropT', 'cropB', 'radius', 'mosaic', 'tin', 'tout'];
 export function burst(p, c, parts, when = () => 0) {
   if (!parts.list.length) return null;
@@ -193,6 +196,7 @@ export function withMembers(p, ids) {
 }
 // 複製したクリップ同士のグループのつながりを、新しい番号に付け替える
 export function regroup(list) {
+  rename(list, newId);
   const map = new Map(list.filter((c) => c.type === 'group').map((c) => [c.gid, newId()]));
   for (const c of list) { if (c.type === 'group') c.gid = map.get(c.gid); if (map.has(c.parent)) c.parent = map.get(c.parent); }
 }

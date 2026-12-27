@@ -1,4 +1,5 @@
 // タイムラインの受け渡し（FCPXML）の読み書き。DaVinci Resolve などが読める（画面には触らない）
+import { plainOf } from './ruby.js';
 import { mediaOf, kindOf, endOf, totalFrames } from './model.js';
 import { valueAt, srcTime, EASES } from './anim.js';
 import { baked } from './anchor.js';
@@ -55,8 +56,8 @@ export function toFcpxml(p, name = 'CMC', sizeOf = plainSize(p)) {
   const xml = (o, offset, lane, kids = '') => {
     const { c, m } = o, at = `${lane ? ` lane="${lane}"` : ''} offset="${T(offset)}" duration="${T(c.dur)}" start="${T(inside(o))}"`;
     if (o.kind === 'text') {
-      title = true; const id = `ts${++style}`, first = String(c.text || '').split('\n')[0].slice(0, 40) || 'テキスト';
-      return `<title name="${esc(first)}" ref="rt"${at}><text><text-style ref="${id}">${esc(c.text || '')}</text-style></text><text-style-def id="${id}"><text-style font="${esc(c.font || 'Yu Gothic UI')}" fontSize="${+((valueAt(c, 'size', 0) * 1080) / p.height).toFixed(1)}" fontColor="${rgba(c.color)}" bold="${c.bold ? 1 : 0}" italic="${c.italic ? 1 : 0}" alignment="${c.align || 'center'}"/></text-style-def>${adjust(o)}${kids}</title>`;
+      title = true; const id = `ts${++style}`, first = plainOf(c.text).split('\n')[0].slice(0, 40) || 'テキスト';
+      return `<title name="${esc(first)}" ref="rt"${at}><text><text-style ref="${id}">${esc(plainOf(c.text))}</text-style></text><text-style-def id="${id}"><text-style font="${esc(c.font || 'Yu Gothic UI')}" fontSize="${+((valueAt(c, 'size', 0) * 1080) / p.height).toFixed(1)}" fontColor="${rgba(c.color)}" bold="${c.bold ? 1 : 0}" italic="${c.italic ? 1 : 0}" alignment="${c.align || 'center'}"/></text-style-def>${adjust(o)}${kids}</title>`;
     }
     const tag = o.kind === 'image' ? 'video' : 'asset-clip';
     return `<${tag} name="${esc(m.name)}" ref="${asset(m)}"${at}${o.kind === 'image' ? '' : ` format="${m.width ? `f${asset(m)}` : 'r1'}" tcFormat="NDF"`}${o.kind === 'audio' ? ' audioRole="dialogue"' : ''}>${adjust(o)}${kids}</${tag}>`;
