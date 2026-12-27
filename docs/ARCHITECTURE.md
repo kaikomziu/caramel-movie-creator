@@ -115,6 +115,7 @@ Electron + FFmpeg。画面のライブラリは使っていない。
 
 - 読み込みは、どの形式も `items`（クリップの下書き）にそろえてから `placeItems` で置く。飛ばしたものは必ず `lost` に入れて、画面に一覧で出す。項目を増やしたら、`noteLost` で移せないことも伝わるようにする。
 - アンカーポイントは、`baked` で中心の動きに直して書き出す（回転や拡大が動くときは 2 コマごとのキーになる）。
+- ホームページは `docs/index.html`（`docs/` を GitHub Pages で公開）。版を上げるときは、ページの版とダウンロードのリンクも直す（`test/site.test.mjs` がそろっているかを見る）。push するとすぐ公開されるので、先に Release を出す。載せる動画と画面の画像は `node scripts/site-media.mjs hero`（`hair`・`boil`・`arm`・`shot`）で作り直せる。Search Console の確認に使うので、`google-site-verification` があれば消さない。
 - 受け渡しのファイルは、保存の画面で本人が選んだ場所（`link:where`）にだけ書ける。
 - 素材が書き換わったら、main で変換ずみのものを捨てて URL に `v=番号` を付け（Chromium のキャッシュ対策）、画面側の `renewMedia` で読み直す。見るのは、外部ソフトで開いたものは 1 秒ごと、ほかは窓に戻ったとき。
 - 見張りは、大きさが変わらなくなってから知らせる（録画の途中で読まないため）。

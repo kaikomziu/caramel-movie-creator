@@ -2,6 +2,7 @@
 
 カット・キーフレーム・テキスト・読み上げ・切り替え・効果が使える Windows 用のデスクトップ動画編集ソフトです。
 
+- ホームページ: https://kaikomziu.github.io/caramel-movie-creator/
 - 制作: かるわか
 - AI（Claude Code）で作成
 - VOICEVOX などの音声エンジン、Google Fonts、BOOTH、AviUtl2、DaVinci Resolve、OBS Studio など、連携できるソフトやサービスとは関係のない非公式のソフトです
