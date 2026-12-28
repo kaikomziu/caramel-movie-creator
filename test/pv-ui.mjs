@@ -53,7 +53,7 @@ try {
     const kinds = await ev(async () => Object.keys((await import('/js/deco.js')).DECOS)); await ev((l) => { const { app, M } = __cmc; app.edit(() => { app.project.clips = []; l.forEach((k, i) => { const d = M.addDeco(app.project, k, i * 24, 0); Object.assign(d, { start: i * 24, dur: 24, layer: 0 }); if (d.fill === '#000000') d.fill = '#ffffff'; }); app.project.layers = 20; }); }, kinds);
     const still = []; const cells = []; for (let i = 0; i < kinds.length; i++) { await settle(i * 24 + 6); const a = await pixels(); cells.push(a); await settle(i * 24 + 13); const b = await pixels(); assert.ok(a.some((v, j) => j % 4 !== 3 && v > 40), `${kinds[i]} が描けていない`); if (diff(a, b) < 0.05) still.push(kinds[i]); }
     const cols = 5, sheet = Buffer.alloc(320 * cols * 180 * 4 * Math.ceil(cells.length / cols)); cells.forEach((p, i) => { for (let y = 0; y < 180; y++) Buffer.from(p.slice(y * 1280, (y + 1) * 1280)).copy(sheet, ((Math.floor(i / cols) * 180 + y) * cols + (i % cols)) * 1280); }); fs.writeFileSync(path.join(out, 'pv-deco.rgba'), sheet); ff('-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${320 * cols}x${180 * Math.ceil(cells.length / cols)}`, '-i', path.join(out, 'pv-deco.rgba'), path.join(out, 'pv-deco.png'));
-    console.log('   動かない種類', still.join(' ')); assert.ok(still.every((k) => ['frame', 'bars'].includes(k)), still.join()); ok(`${kinds.length} 種類の飾りが描ける`);
+    console.log('   動かない種類', still.join(' ')); assert.ok(still.every((k) => ['plain', 'frame', 'bars'].includes(k)), still.join()); ok(`${kinds.length} 種類の飾りが描ける`);
     await exportAndCompare(e, w, path.join(out, 'pv-deco.mp4'), 5, 8); ok('書き出しと同じ絵');
   }
 

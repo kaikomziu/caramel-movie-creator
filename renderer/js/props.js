@@ -109,7 +109,7 @@ function rowBack(p, c, r) {
 // 機能の検索に出す、設定の名前の一覧
 export const propNames = (p, c) => { const k = [M.kindOf(p, c), ...(M.mediaOf(p, c)?.psd ? ['psd'] : [])]; return SECTIONS.filter(([, need]) => need.some((n) => k.includes(n))).flatMap(([name, , rows]) => [[name, name], ...rows.map((r) => [typeof r === 'string' ? A.PROPS[r][0] : ['note', 'checks', 'preset', 'button'].includes(r[0]) ? '' : r[2], name]).filter(([n]) => n && n !== 'ひな形')]); };
 
-const DECO_USE = { endless: 'back', dcN: 'n', dcSize: 's', dcSpeed: 'v', dcA: 'a', dcShape: 'shape', dcBeat: 'beat', dcStep: 'beat', dcText: 'text', font: 'text' }; // 種類によって出さない欄
+const DECO_USE = { endless: 'back', fill2: 'more', seed: 'more', dcN: 'n', dcSize: 's', dcSpeed: 'v', dcA: 'a', dcShape: 'shape', dcBeat: 'beat', dcStep: 'beat', dcText: 'text', font: 'text' }; // 種類によって出さない欄
 export class Props {
   // app: { project, selection, frame, begin, commit, edit, seek, live, say }
   constructor(app) {

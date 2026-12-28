@@ -39,6 +39,7 @@ const mod = (a, n) => ((a % n) + n) % n;
 // 背景は、box があればその範囲を全部うめる。もようの位置は box で変えない（カメラを動かしても、もようが付いてこないように）
 // back: 背景（いちばん奥に置く）  set: 置いたときの値  use: 設定欄に出すもの（n 量・s 大きさ・v 速さ・a 傾き・shape 形・beat 拍・text 文字）
 export const DECOS = {
+  plain: { name: '無地（白・1 色）', back: true, set: { fill: '#ffffff', fill2: null }, use: 'plain', draw(o) { o.g.fillStyle = o.c.fill; o.g.fillRect(...area(o)); } },
   stripe: { name: 'ななめのしま', back: true, set: { dcA: 45 }, use: 'sva', draw(o) { const { g, c, u, s, t } = o, k = 90 * u * s; paper(o); far(o, k * 2, 0.5, () => tilt(o, (d, b) => { const from = -d - k * 2 + mod(t * 80 * u, k * 2); for (let x = from + Math.floor((b.l - from) / k / 2) * k * 2; x < b.r; x += k * 2) g.fillRect(x, b.t, k, b.b - b.t); })); } },
   dot: { name: '水玉', back: true, set: { dcA: 0 }, use: 'nsva', draw(o) { const { g, c, u, s, t, n } = o, k = 110 * u * s, r = Math.min(0.5, 0.24 * Math.sqrt(n)) * k, m = t * 50 * u; paper(o); far(o, k, (TAU * r * r) / k / k, () => tilt(o, (d, b) => { g.beginPath(); const q = k / 2; for (let j = Math.floor((b.t - m) / q) - 1; j * q + m < b.b + k; j++) for (let x = Math.floor(b.l / k) * k - k + (j & 1 ? q : 0) + mod(m, k); x < b.r + k; x += k) { const y = j * q + m; g.moveTo(x + r, y); g.arc(x, y, r, 0, TAU); } g.fill(); })); } },
   check: { name: '市松もよう', back: true, set: { dcA: 0 }, use: 'sva', draw(o) { const { g, c, u, s, t } = o, k = 120 * u * s, m = mod(t * 60 * u, k * 2); paper(o); far(o, k, 0.5, () => tilt(o, (d, b) => { const L = Math.floor((b.l - m) / k), R = Math.ceil((b.r - m) / k), B = Math.ceil((b.b - m) / k); for (let j = Math.floor((b.t - m) / k); j <= B; j++) for (let i = L; i <= R; i++) if ((i + j) & 1) g.fillRect(i * k + m, j * k + m, k + 0.4, k + 0.4); })); } },
@@ -66,7 +67,7 @@ export const DECOS = {
     const { g, c, u, s, t, n } = o, k = 74 * u * s, z = Math.max(1, Math.round(2 * n)), word = `${c.dcText || ' '}　`; g.font = `bold ${k * 0.62}px "${String(c.font || 'Yu Gothic UI').replace(/["\\]/g, '')}", "Yu Gothic UI", sans-serif`; g.textBaseline = 'middle'; const l = Math.max(k, g.measureText(word).width);
     tilt(o, (d) => { for (let i = 0; i < z; i++) { const y = z === 1 ? 0 : (i / (z - 1) - 0.5) * (o.h - k * 2.4), m = mod(t * 160 * u, l) * (i & 1 ? 1 : -1); g.fillStyle = c.fill; g.fillRect(-d, y - k / 2, d * 2, k); g.fillStyle = c.fill2 || '#ffffff'; for (let x = -Math.ceil(d / l + 1) * l + m; x < d + l; x += l) g.fillText(word, x, y + k * 0.03); } }); } },
 };
-export const decoUses = (c, k) => { const d = DECOS[c.dcKind] || DECOS.stripe, u = d.use; return k === 'back' ? !!d.back : k.length === 1 ? u.split(' ')[0].includes(k) : u.split(' ').slice(1).includes(k); };
+export const decoUses = (c, k) => { const d = DECOS[c.dcKind] || DECOS.stripe, u = d.use; return k === 'back' ? !!d.back : k === 'more' ? u !== 'plain' : u === 'plain' ? false : k.length === 1 ? u.split(' ')[0].includes(k) : u.split(' ').slice(1).includes(k); };
 // はじける飾りの、いま見えているぶん。拍に合わせるなら拍ごと、そうでなければ 1 秒ごと
 function hitsOf(p, c, t, life, v) {
   const out = [], sec = t / p.fps;
