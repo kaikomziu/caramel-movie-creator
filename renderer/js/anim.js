@@ -373,6 +373,6 @@ export function applyMotion(p, c, id, at) {
 
 // ffmpeg だけで書き出せる、動かないふつうの映像かどうか
 const PLAIN = new Set(['x', 'y', 'scale', 'opacity', 'volume']);
-export const isPlain = (c) => !c.type && !c.frz && !c.sway?.length && !c.boil && !c.cin && !c.cout && !c.cloop && !c.curve && !c.parent && !c.rig && !c.tone && !c.lut && !c.chroma && !c.mask && !c.matte && !c.flipH && !c.flipV && (!c.blend || c.blend === 'source-over') &&
+export const isPlain = (c) => !c.type && !c.endless && !c.frz && !c.sway?.length && !c.boil && !c.cin && !c.cout && !c.cloop && !c.curve && !c.parent && !c.rig && !c.tone && !c.lut && !c.chroma && !c.mask && !c.matte && !c.flipH && !c.flipV && (!c.blend || c.blend === 'source-over') &&
   !Object.entries(c.keys || {}).some(([id, l]) => id !== 'volume' && l.length) &&
   Object.keys(PROPS).every((id) => PLAIN.has(id) || /^(shadow[DB]|key|mask.|mb$|cam$|shake|whz|sw[AW]$|bl[AF]$)/.test(id) || base(c, id) === PROPS[id][4]);

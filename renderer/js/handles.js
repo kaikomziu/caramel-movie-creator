@@ -7,6 +7,7 @@ import { apply, undo } from './gl.js';
 import { nudge } from './clipanim.js';
 import { curveOf } from './sway.js';
 import { rigMat } from './rig.js';
+import { isEndless } from './endless.js';
 
 export class Handles {
   constructor(app) {
@@ -173,6 +174,7 @@ export class Handles {
     const q = cornersOf(this.app.project, c, this.app.frame - c.start), z = this.into(m, pt);
     this.corner = q.findIndex((a) => Math.hypot(a[0] - z[0], a[1] - z[1]) < r * 1.2);
     if (this.corner >= 0) return 'size';
+    if (!c.mask && isEndless(this.app.project, c)) return 'move'; // 端が無いので、どこでもつかめる
     if (q.bent) { let on = false; q.forEach((a, i) => { const e = q[(i + 1) % 4]; if (a[1] > z[1] !== e[1] > z[1] && z[0] < ((e[0] - a[0]) * (z[1] - a[1])) / (e[1] - a[1]) + a[0]) on = !on; }); return on ? 'move' : null; }
     return Math.abs(x) <= Math.max(b.w / 2, r * 0.7) && Math.abs(y) <= Math.max(b.h / 2, r * 0.7) ? 'move' : null; // 細い線もつかめるように
   }

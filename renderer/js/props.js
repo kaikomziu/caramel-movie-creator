@@ -16,6 +16,7 @@ import { HEARS } from './sound.js';
 import { CurveBox } from './curve.js';
 import { FaceBox } from './face.js';
 import { DECOS, DECO_SHAPES, decoUses } from './deco.js';
+import { ENDLESS } from './endless.js';
 import { STEPS } from './flip.js';
 import { FlipBox, FLIP_ROWS } from './flipbox.js';
 import { SwayBox, SWAY_KINDS } from './swaybox.js';
@@ -41,7 +42,7 @@ const SECTIONS = [
   ['線を描く', ['shape'], [['note', '', '左の「動き」にある「線が描かれる」を押すと、手で書くように線が伸びます。細かくは下の項目で'], 'trimA', 'trimB', 'trimO', ['checks', '', '', [['headA', '始まりに矢印'], ['headB', '終わりに矢印'], ['dash', '点線']]], ['button', 'redraw', '線・手描きを引き直す']]],
   ['粒', ['particle'], [['select', 'ptKind', '種類', names(PARTICLES)], ['plain', 'ptN', '量 (%)', [5, 500, 5, 100]], ['plain', 'ptSize', '大きさ (%)', [10, 500, 5, 100]], ['plain', 'ptSpeed', '速さ (%)', [5, 400, 5, 100]], ['plain', 'ptWind', '風', [-600, 600, 10, 0]], ['optcolor', 'ptColor', '色を決める', '#ffd9a8'], ['plain', 'seed', '出方の番号', [1, 999, 1, 1]], 'w', 'h']],
   ['音の波形', ['wave'], [['select', 'wvKind', '形', WAVES], ...HEAR, ['plain', 'wvN', '本数', [3, 128, 1, 32]], ['plain', 'wvAmp', '高さ (%)', [10, 300, 5, 100]], ['color', 'fill', '色'], ['optcolor', 'fill2', '上の色', '#ff5a7a'], 'w', 'h']],
-  ['背景・飾り', ['deco'], [['select', 'dcKind', '種類', names(DECOS)], ['word', 'dcText', '文字', '流す文字'], ['font', 'font', 'フォント'], ['color', 'fill', '色'], ['optcolor', 'fill2', '2 つ目の色', '#ffe3bf'], ['select', 'dcShape', '形', DECO_SHAPES], ['plain', 'dcN', '量・太さ (%)', [10, 400, 5, 100]], ['plain', 'dcSize', '大きさ (%)', [10, 500, 5, 100]], ['plain', 'dcSpeed', '速さ (%)', [0, 500, 5, 100]], ['plain', 'dcA', '傾き', [-180, 180, 1, 0]], ['checks', 'dcBeat', '', [['dcBeat', '拍に合わせて出す']]], ['select', 'dcStep', '間隔', STEPS], ['plain', 'seed', '出方の番号', [1, 999, 1, 1]], 'w', 'h']],
+  ['背景・飾り', ['deco'], [['select', 'dcKind', '種類', names(DECOS)], ['select', 'endless', '広がり', { '': '画面の大きさだけ', tile: 'どこまでも続く（カメラ向き）' }], ['word', 'dcText', '文字', '流す文字'], ['font', 'font', 'フォント'], ['color', 'fill', '色'], ['optcolor', 'fill2', '2 つ目の色', '#ffe3bf'], ['select', 'dcShape', '形', DECO_SHAPES], ['plain', 'dcN', '量・太さ (%)', [10, 400, 5, 100]], ['plain', 'dcSize', '大きさ (%)', [10, 500, 5, 100]], ['plain', 'dcSpeed', '速さ (%)', [0, 500, 5, 100]], ['plain', 'dcA', '傾き', [-180, 180, 1, 0]], ['checks', 'dcBeat', '', [['dcBeat', '拍に合わせて出す']]], ['select', 'dcStep', '間隔', STEPS], ['plain', 'seed', '出方の番号', [1, 999, 1, 1]], 'w', 'h']],
   ['絵の切り替え', ['flip'], FLIP_ROWS],
   ['コマ描き', ['draw'], [['button', 'drawCels', '描く・コマを直す'], ['checks', '', '', [['drOnce', 'くり返さず、最後のコマで止める']]], ['note', '', 'プレビューのダブルクリックでも描けます']]],
   ['髪揺れ・なびき', SWAY_KINDS, [['sway'], 'swA', 'swW', ['note', '', '強さと風は、◆ で途中から変えられます']]],
@@ -51,6 +52,7 @@ const SECTIONS = [
   ['親子付け', VIS, [['rig', 'rig', '親 一緒に動かす 付ける']]],
   ['立体と変形', VIS, [['preset', 'solid', 'ひな形'], 'rx', 'ry', 'persp', ['button', 'bend', '四隅をプレビューで動かす'], ['note', '', '角を Ctrl+ドラッグでも変形できます'], 'qx0', 'qy0', 'qx1', 'qy1', 'qx2', 'qy2', 'qx3', 'qy3']],
   ['動く効果', [...VIS, 'adjust'], [['preset', 'fx', 'ひな形'], 'fxGl', 'fxRgb', 'fxWave', 'fxWaveL', 'fxWaveS', 'fxVhs', 'fxZoom', 'fxSpin', 'fxDir', 'fxDirA', 'fxTwist', 'fxBulge', 'fxNoise', 'fxVig']],
+  ['どこまでも続く背景', [...MEDIA, 'flip'], [['select', 'endless', '絵の並べ方', ENDLESS], ['note', '', 'カメラを動かしても引いても、端が出ません。継ぎ目が目立つときは「裏返しながら」を選んでください']]],
   ['線のぷるぷる', BOIL_KINDS, [['checks', '', '', [['boil', '手描きの線のように揺らす']]], 'blA', 'blF', ['plain', 'blN', '切り替え (コマ)', [1, 60, 1, stepOf]], ['note', '', '「切り替え」のコマ数ごとに形が変わります。小さいほど、せわしなく揺れます。元の画像ファイルは変わりません']]],
   ['残像', VIS, [['preset', 'echo', 'ひな形'], 'ecN', 'ecT', 'ecO', ['note', '', '動いているときに、少し前の場所の絵が残ります']]],
   ['連続複製', VIS, [['preset', 'repeat', 'ひな形'], 'rpN', 'rpX', 'rpY', 'rpC', 'rpR', 'rpS', 'rpO', 'rpT', ['checks', '', '', [['rpMid', '真ん中にそろえる'], ['rpUp', '円でも向きを変えない']]]]],
@@ -80,7 +82,7 @@ const SECTIONS = [
 const TABS = { base: '基本', move: '動き', fx: '効果', snd: '音・速さ', all: 'すべて' };
 const GROUP = Object.fromEntries(Object.entries({
   move: ['文字のアニメ', '髪揺れ・なびき', '登場・退場のアニメ', '残像', '音に合わせて動かす', '自動のゆれ', 'カメラのゆれ', '奥行き（カメラ）', 'モーションブラー', '親子付け'],
-  fx: ['立体と変形', '線のぷるぷる', '動く効果', '連続複製', 'マスク', 'クリッピング', 'ぼかし・光', 'かける範囲', '色', '効果', 'モザイク', 'クロマキー（色を消す）'], snd: ['音', '音と速さ', '声のときに下げる', '速度カーブ'],
+  fx: ['立体と変形', 'どこまでも続く背景', '線のぷるぷる', '動く効果', '連続複製', 'マスク', 'クリッピング', 'ぼかし・光', 'かける範囲', '色', '効果', 'モザイク', 'クロマキー（色を消す）'], snd: ['音', '音と速さ', '声のときに下げる', '速度カーブ'],
 }).flatMap(([g, l]) => l.map((n) => [n, g])));
 const PLUS = new Set([...Object.keys(GROUP), '位置と大きさ', '切り抜き', 'カメラ', 'そろえる・並べる', '親子付け', '文字の飾り']); // 印と「元に戻す」を付ける見出し（中身そのものの欄には付けない）
 const words = (r) => (typeof r === 'string' ? A.PROPS[r][0] : [r[2], ...(r[0] === 'checks' ? r[3].map((k) => k[1]) : r[0] === 'preset' ? Object.values(PRESETS[r[1]].list).map((v) => v[0]) : r[3] && typeof r[3] === 'object' && !Array.isArray(r[3]) ? Object.values(r[3]) : [])].join(' '));
@@ -107,7 +109,7 @@ function rowBack(p, c, r) {
 // 機能の検索に出す、設定の名前の一覧
 export const propNames = (p, c) => { const k = [M.kindOf(p, c), ...(M.mediaOf(p, c)?.psd ? ['psd'] : [])]; return SECTIONS.filter(([, need]) => need.some((n) => k.includes(n))).flatMap(([name, , rows]) => [[name, name], ...rows.map((r) => [typeof r === 'string' ? A.PROPS[r][0] : ['note', 'checks', 'preset', 'button'].includes(r[0]) ? '' : r[2], name]).filter(([n]) => n && n !== 'ひな形')]); };
 
-const DECO_USE = { dcN: 'n', dcSize: 's', dcSpeed: 'v', dcA: 'a', dcShape: 'shape', dcBeat: 'beat', dcStep: 'beat', dcText: 'text', font: 'text' }; // 種類によって出さない欄
+const DECO_USE = { endless: 'back', dcN: 'n', dcSize: 's', dcSpeed: 'v', dcA: 'a', dcShape: 'shape', dcBeat: 'beat', dcStep: 'beat', dcText: 'text', font: 'text' }; // 種類によって出さない欄
 export class Props {
   // app: { project, selection, frame, begin, commit, edit, seek, live, say }
   constructor(app) {

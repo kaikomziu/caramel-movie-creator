@@ -104,7 +104,7 @@ export function addWave(p, start, layer = 0) {
 export function addDeco(p, kind, start, layer = 0) {
   const k = DECOS[kind], dur = k.back ? Math.max(p.fps * 5, totalFrames(p) - start) : p.fps * 3;
   if (k.back) { layer = Math.max(-1, ...p.clips.filter((c) => c.start < start + dur && endOf(c) > start && kindOf(p, c) === 'video').map((c) => c.layer)) + 1; if (layer < p.layers && !isFree(p, layer, start, dur)) insertLayer(p, layer); }
-  return place(p, { type: 'deco', dcKind: kind, seed: 1 + Math.floor(Math.random() * 999), fill: '#d68534', fill2: '#ffe3bf', ...(k.hit && { dcBeat: !!p.beat, dcStep: '1.0' }), w: p.width, h: p.height, ...k.set }, dur, start, layer);
+  return place(p, { type: 'deco', dcKind: kind, seed: 1 + Math.floor(Math.random() * 999), fill: '#d68534', fill2: '#ffe3bf', ...(k.hit && { dcBeat: !!p.beat, dcStep: '1.0' }), w: p.width, h: p.height, ...(k.back && { endless: 'tile' }), ...k.set }, dur, start, layer);
 }
 // レイヤーを 1 つ間に入れる。レイヤーの番号で指しているものも直す
 export function insertLayer(p, l) {

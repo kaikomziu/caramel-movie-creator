@@ -7,6 +7,7 @@ import { particlesAt, drawParticles } from './particles.js';
 import { freshSound } from './sound.js';
 import { puppet, hasLayer } from './puppet.js';
 import { drawDeco } from './deco.js';
+import { isEndless, isActing, bareOf, tile } from './endless.js';
 import { picOf } from './flip.js';
 import { celAt, celImage } from './cels.js';
 import { swaysAt, bend } from './sway.js';
@@ -208,6 +209,7 @@ export function sizeOf(p, c, t) {
   if (c.type === 'draw') return { w: c.cw, h: c.ch };
   if (['shape', 'particle', 'wave', 'deco'].includes(c.type)) return { w: valueAt(c, 'w', t), h: valueAt(c, 'h', t) };
   if (c.type === 'group') return { w: c.pw, h: c.ph };
+  if (c.type === 'card') return { w: p.width, h: p.height };
   const m = c.type === 'flip' ? picOf(p, c, t) || p : mediaOf(p, c), s = Math.min(p.width / m.width, p.height / m.height); // 絵がないときは画面の大きさ
   return { w: m.width * s, h: m.height * s };
 }
@@ -257,6 +259,7 @@ const cache = new Map();
 function vector(p, c, t, k) {
   const { w, h, L } = sizeOf(p, c, t);
   if (isText(c) && animated(c)) { const m = moveText(p, c, t, k, L); if (m) return m; }
+  if (c.type === 'card') return { img: c.img, pad: 0, res: c.img.width / w, w, h };
   if (c.type === 'draw') { const img = celImage(c, c.cels[celAt(p, c, t)]); return { img, pad: 0, res: img.width / w, w, h }; }
   if (c.type === 'particle' || c.type === 'wave' || c.type === 'deco') { // 毎コマ変わるので覚えない
     const res = Math.min(k, 4096 / w, 4096 / h), [img, g] = stage(7, w * res, h * res);
@@ -467,7 +470,7 @@ const one1 = { x: 0, y: 0, r: 0, s: 1, a: 1, dt: 0 };
 function drawCore(g, p, it, q, getImage, z, plain) {
   const { c, t, trans, mod = one1 } = it, v = (id) => valueAt(c, id, t);
   g.save();
-  const d = transition(g, p, q, trans, kindOf(p, c) !== 'video');
+  const d = transition(g, p, q, trans, (c.of || kindOf(p, c)) !== 'video');
   const n = nudge(p, c, t), alpha = Math.min(1, (v('opacity') / 100) * d.alpha * n.alpha * mod.a), k = (v('scale') / 100) * d.scale * n.scale * mod.s, op = plain ? 'source-over' : blendOf(c);
   if (alpha <= 0 || k <= 0 || Math.abs(n.sx * n.sy) < 1e-5) { g.restore(); return; }
   const size = hasAnchor(c) && sizeOf(p, c, t), an = size && anchorOf(c, t, size.w, size.h), [ax, ay] = markOf(c, an);
@@ -494,7 +497,7 @@ function drawCore(g, p, it, q, getImage, z, plain) {
   if (c.type === 'group') {
     const inner = (o) => { place(o); o.translate(-p.width / 2 - (c.px || 0), -p.height / 2 - (c.py || 0)); o.scale(1 / q, 1 / q); drawList(o, p, it.children, q, getImage, z * k); };
     const deep = deepOf(p, c, t, c.pw, c.ph, k, n, d);
-    if (alpha === 1 && op === 'source-over' && fx.filter === 'none' && !fx.glow && !c.mask && !lv && !gr && !deep && !it.children.some((k) => k.c.type === 'adjust')) inner(g); // 何も掛けないなら直接描く（速い）
+    if (alpha === 1 && op === 'source-over' && fx.filter === 'none' && !fx.glow && !c.mask && !lv && !gr && !deep && !it.children.some((k) => k.c.type === 'adjust')) { const m = g.mark; g.mark = null; inner(g); g.mark = m; } // 何も掛けないなら直接描く（速い）。mark は中身 1 つ分の範囲になってしまうので、書かせない
     else {
       const l = layer(g), base0 = g.getTransform();
       l.setTransform(base0); l.save(); inner(l); l.restore();
@@ -508,8 +511,9 @@ function drawCore(g, p, it, q, getImage, z, plain) {
     return;
   }
 
-  let img, w, h, pad = 0, fw, fh, ex = 0;
-  if (c.type && c.type !== 'flip') {
+  let img, w, h, pad = 0, fw, fh, ex = 0; const wide = isEndless(p, c);
+  if (wide && c.type === 'deco') { ({ w, h } = sizeOf(p, c, t)); fw = w; fh = h; }
+  else if (c.type && c.type !== 'flip') {
     const r = vector(p, c, t, q * k * z);
     ({ img, pad, w, h } = r); ex = r.ex || 0; // ex: 文字のアニメがはみ出すために広げたぶん
     fw = img.width / r.res; fh = img.height / r.res; // 端数の切り上げで伸びないように、実際の絵の大きさを使う
@@ -536,12 +540,32 @@ function drawCore(g, p, it, q, getImage, z, plain) {
   }
 
   // 切り抜き・モザイク・クロマキーは、別の canvas で済ませてから置く
-  const crop = ['cropL', 'cropT', 'cropR', 'cropB'].map((i) => v(i) / 100), radius = c.type === 'shape' ? 0 : v('radius'), mosaic = v('mosaic'), deep = deepOf(p, c, t, w, h, k, n, d);
-  if (deep || c.chroma || c.mask || crop.some((n) => n > 0) || radius > 0 || mosaic >= 1) {
+  let crop = ['cropL', 'cropT', 'cropR', 'cropB'].map((i) => v(i) / 100), radius = c.type === 'shape' || wide ? 0 : v('radius'); const mosaic = v('mosaic'), deep = deepOf(p, c, t, w, h, k, n, d);
+  // どこまでも続く背景。いま映っている範囲だけを、もようや並べた絵でうめる
+  if (wide) {
+    const e = q * k * z;
+    if (img && c.chroma) { const m = Math.min(1, 4096 / fw / e, 4096 / fh / e) * e, sw = Math.max(1, Math.round(fw * m)), sh = Math.max(1, Math.round(fh * m)); let [s, sg] = stage(0, sw, sh); sg.drawImage(img, 0, 0, sw, sh); const r = chroma(s, sw, sh, c.chroma, v('keyTol'), v('keySoft')); [s, sg] = stage(1, sw, sh); sg.drawImage(r, 0, 0); img = s; }
+    // o の座標はクリップの真ん中が原点。box = [左, 上, 右, 下]
+    const cut = crop, fill = (o, box, zoom, res) => { if (c.type !== 'deco') return tile(o, img, c.endless, { w, h, fw, fh, pad, crop: cut, box, res }); o.save(); o.translate(-w / 2, -h / 2); drawDeco(o, p, c, t, w, h, [box[0] + w / 2, box[1] + h / 2, box[2] + w / 2, box[3] + h / 2], zoom); o.restore(); };
+    if (deep) { // 立体に傾けると果てまで見えるので、まわり 1.5 画面ぶんまでにする
+      const m = Math.max(p.width, p.height) * 1.5, bw = w + m * 2, bh = h + m * 2, r = Math.min(e, 4096 / bw, 4096 / bh), [s, sg] = stage(9, bw * r, bh * r); sg.save(); sg.scale(r, r); sg.translate(w / 2 + m, h / 2 + m); fill(sg, [-w / 2 - m, -h / 2 - m, w / 2 + m, h / 2 + m], e / q, r); sg.restore();
+      img = s; pad = ex = m; fw = bw; fh = bh; crop = [0, 0, 0, 0];
+    } else {
+      const blur = (v('blur') + d.blur + n.blur) * q * z, M = blur > 0.05 ? Math.min(600, Math.ceil(blur * 3)) : 0; // M: ぼかしても画面の端が透けないように、外側まで描く幅
+      const look = (o, m) => { const [CW, CH] = [o.canvas.width, o.canvas.height]; o.save(); o.setTransform(new DOMMatrix().translate(m, m).multiply(T)); const T2 = o.getTransform(); place(o); const now = o.getTransform(), back = now.inverse(), at = [[0, 0], [CW, 0], [CW, CH], [0, CH]].map(([x, y]) => back.transformPoint({ x, y })), xs = at.map((a) => a.x), ys = at.map((a) => a.y), size = Math.sqrt(Math.abs(now.a * now.d - now.b * now.c)); fill(o, [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], size / q, size); o.restore(); return T2; };
+      if (!M && alpha === 1 && op === 'source-over' && fx.filter === 'none' && !fx.glow && !c.mask && !lv && !gr && mosaic < 1) { look(g, 0); g.restore(); return; } // 何も掛けないなら直接描く（速い）
+      const l = layer(g), [s, sg] = M ? stage(9, W + M * 2, H + M * 2) : [l.canvas, l], base0 = look(sg, M);
+      if (mosaic >= 1) { const u = (mosaic + 1) * e, [a, ag] = stage(2, s.width / u, s.height / u); ag.imageSmoothingQuality = 'high'; ag.drawImage(s, 0, 0, a.width, a.height); sg.clearRect(0, 0, s.width, s.height); sg.imageSmoothingEnabled = false; sg.drawImage(a, 0, 0, a.width, a.height, 0, 0, s.width, s.height); sg.imageSmoothingEnabled = true; }
+      if (c.mask) applyMask(sg, c, t, w, h, e, (m) => { m.setTransform(base0); place(m); });
+      if (M) { l.filter = `blur(${blur}px)`; l.drawImage(s, -M, -M); l.filter = 'none'; fx.filter = fx.filter.replace(/(^| )blur\([^)]*\)/, '').trim() || 'none'; fx.glowFilter = fx.glowFilter.replace(/(^| )blur\([^)]*\)(?= blur)/, '').trim(); }
+      put(l.canvas, l, w, h); done(l); g.restore(); return;
+    }
+  }
+  if (deep || (c.chroma && !wide) || c.mask || crop.some((n) => n > 0) || radius > 0 || mosaic >= 1) {
     const e = q * k * z, m = Math.min(1, 4096 / fw / e, 4096 / fh / e) * e, sw = Math.max(1, Math.round(fw * m)), sh = Math.max(1, Math.round(fh * m));
     let [s, sg] = stage(0, sw, sh);
     sg.drawImage(img, 0, 0, sw, sh);
-    if (c.chroma) { const r = chroma(s, sw, sh, c.chroma, v('keyTol'), v('keySoft')); [s, sg] = stage(1, sw, sh); sg.drawImage(r, 0, 0); }
+    if (c.chroma && !wide) { const r = chroma(s, sw, sh, c.chroma, v('keyTol'), v('keySoft')); [s, sg] = stage(1, sw, sh); sg.drawImage(r, 0, 0); }
     if (mosaic >= 1) {
       const bw = Math.max(1, Math.round(fw / (mosaic + 1))), bh = Math.max(1, Math.round(fh / (mosaic + 1)));
       const [a, ag] = stage(2, bw, bh); ag.imageSmoothingQuality = 'high'; ag.drawImage(s, 0, 0, bw, bh);
@@ -661,6 +685,11 @@ function adjust(g, p, it, q, z) {
 }
 function drawList(g, p, items, q, getImage, z, cam) {
   const one = (o, it, plain) => {
+    // どこまでも続く背景の切り替えと登場・退場は、できあがった画面を 1 枚の絵として動かす（背景そのものを動かしても、端が無いので出入りして見えない）
+    if (isEndless(p, it.c) && isActing(it)) {
+      const { c, t } = it, l = layer(o); l.setTransform(o.getTransform()); one(l, { ...it, c: bareOf(c), trans: [], near: [] }, true);
+      o.save(); o.setTransform(1, 0, 0, 1, 0, 0); drawCore(o, p, { c: { type: 'card', of: kindOf(p, c), img: l.canvas, start: c.start, dur: c.dur, layer: c.layer, cin: c.cin, cout: c.cout, blend: c.blend }, t, trans: it.trans }, q, getImage, 1, plain); o.restore(); done(l); return;
+    }
     const k = cam ? valueAt(it.c, 'cam', it.t) / 100 : 0, view = k > 0 && camFor(cam, k), n = view ? z * view.zoom : z;
     if (view) { o.save(); lookThrough(o, p, view, q); }
     for (const e of copies(p, it) || [it]) {

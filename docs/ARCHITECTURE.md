@@ -27,6 +27,7 @@ Electron + FFmpeg。画面のライブラリは使っていない。
 | `renderer/js/particles.js` | 粒の計算と描画。`PARTICLES` に足せば増やせる |
 | `renderer/js/beat.js`, `beatui.js` | 拍の計算（線・吸い付き・拍で切る・BPM の検出）/ 「拍（BPM）」のダイアログ |
 | `renderer/js/deco.js` | 背景と飾り。`DECOS` に足せば増やせる |
+| `renderer/js/endless.js` | どこまでも続く背景。使えるかの判定と、絵を並べてうめる計算 |
 | `renderer/js/flip.js`, `flipbox.js` | 絵の切り替え。いま出す絵を決める計算 / 設定欄の絵の並び |
 | `renderer/js/sway.js`, `swaybox.js` | 髪揺れ。線の曲がり方の計算と絵の曲げ / 設定欄。線を引く操作は `handles.js` の `startHair` |
 | `renderer/js/boil.js` | 線のぷるぷる。どの形を出すかと歪ませ方の計算。絵を歪ませるのは `gl.js` の `shiver` |
@@ -86,6 +87,7 @@ Electron + FFmpeg。画面のライブラリは使っていない。
 - 速度カーブは `clip.curve = { a, len, pts }`。`pts` は `[0〜1 の位置, 速さ]`、`len` は分割前の全体の長さ、`a` はその中での始まり。素材の時刻は必ず `srcTime`、逆は `timeAt` で求める（`in + 時間 × speed` と書かない）。
 - 一時停止は `clip.frz: true`（素材の時刻は `in` のまま進まない。音は鳴らさない）。
 - クリッピングは `clip.matte`。`drawList` は、`matte` の続く間、その下にある最初の `matte` でないものを同じ土台として使う。`matteInv` は反転、`matteL` は明るさで切り抜く（`gl.js` の `luma`）、`matteHide` は土台を描かない。どれも切り抜かれるほう（上）に付ける。
+- どこまでも続く背景は `clip.endless`（`tile` / `mirror`）。`drawCore` が、いま映っている範囲 `box` を変形の逆から求め、`drawDeco` か `tile` がそこだけをうめる。背景の種類を足すときは `box` があれば全部うめ、もようの位置は `box` で変えない。引いて細かくなりすぎたら `far` で平均の色にする。端が無いので、切り替えと登場・退場の間は、できた画面を 1 枚の絵（`type: 'card'`）として動かす。立体に傾けたときは、まわり 1.5 画面ぶんまで。
 - 調整レイヤーは `type: 'adjust'`。そこまで描いた絵を写して効果を掛け、マスクと濃さのぶんだけ入れ替える（`adjust`）。カメラと同じで、動画の長さには数えない（`isOver`）。
 - 逆再生とノイズ除去は、`src/made.js` が `userData/made` に作った素材へつなぎ替える。クリップは `org`（元の素材）、`rev = { a, b }`、`nr` を持ち、いつも元の素材から作り直す（重ね掛けで劣化しない）。素材は `made = { from, steps }` を持つので、消えていても開いたときに作り直せる。60 日使わなければ消す。
 - 音量をそろえた結果は `clip.lv`（dB）。本人が決めた `volume` とは分ける。掛けるのは `gainAt` の 1 か所だけ。
