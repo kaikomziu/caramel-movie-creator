@@ -1,4 +1,5 @@
 // 右下の設定パネルと、「動き」「切り替え」「緩急」のタブ
+import { resizeRow } from './resize.js';
 import * as M from './model.js';
 import * as A from './anim.js';
 import { BLENDS, centerOf } from './compositor.js';
@@ -48,6 +49,7 @@ const SECTIONS = [
   ['髪揺れ・なびき', SWAY_KINDS, [['sway'], 'swA', 'swW', ['note', '', '強さと風は、◆ で途中から変えられます']]],
   ['登場・退場のアニメ', VIS, [['tanim', 'cin', '登場'], ['tanim', 'cout', '退場'], ['tanim', 'cloop', 'ずっと']]],
   ['位置と大きさ', VIS, ['x', 'y', 'scale', 'rotation', ['anchor', 'anchor', 'アンカー', { a: 'アンカーポイント 回転と拡大の中心 支点 回転軸 ピボット' }], 'anX', 'anY', 'opacity', ['checks', '', '', [['flipH', '左右反転'], ['flipV', '上下反転']]], ['select', 'blend', '重ね方', BLENDS]]],
+  ['リサイズ', VIS, [['resize', 'resize', '大きさ', { a: 'リサイズ 幅 高さ px 画面に合わせる 全体を入れる 画面をうめる 引き伸ばす 原寸 縦横比 比率' }], 'rsX', 'rsY']],
   ['そろえる・並べる', VIS, [['aligns', 'aligns', '左 右 上 下 真ん中 等間隔 整列']]],
   ['親子付け', VIS, [['rig', 'rig', '親 一緒に動かす 付ける']]],
   ['立体と変形', VIS, [['preset', 'solid', 'ひな形'], 'rx', 'ry', 'persp', ['button', 'bend', '四隅をプレビューで動かす'], ['note', '', '角を Ctrl+ドラッグでも変形できます'], 'qx0', 'qy0', 'qx1', 'qy1', 'qx2', 'qy2', 'qx3', 'qy3']],
@@ -84,7 +86,7 @@ const GROUP = Object.fromEntries(Object.entries({
   move: ['文字のアニメ', '髪揺れ・なびき', '登場・退場のアニメ', '残像', '音に合わせて動かす', '自動のゆれ', 'カメラのゆれ', '奥行き（カメラ）', 'モーションブラー', '親子付け'],
   fx: ['立体と変形', 'どこまでも続く背景', '線のぷるぷる', '動く効果', '連続複製', 'マスク', 'クリッピング', 'ぼかし・光', 'かける範囲', '色', '効果', 'モザイク', 'クロマキー（色を消す）'], snd: ['音', '音と速さ', '声のときに下げる', '速度カーブ'],
 }).flatMap(([g, l]) => l.map((n) => [n, g])));
-const PLUS = new Set([...Object.keys(GROUP), '位置と大きさ', '切り抜き', 'カメラ', 'そろえる・並べる', '親子付け', '文字の飾り']); // 印と「元に戻す」を付ける見出し（中身そのものの欄には付けない）
+const PLUS = new Set([...Object.keys(GROUP), '位置と大きさ', 'リサイズ', '切り抜き', 'カメラ', 'そろえる・並べる', '親子付け', '文字の飾り']); // 印と「元に戻す」を付ける見出し（中身そのものの欄には付けない）
 const words = (r) => (typeof r === 'string' ? A.PROPS[r][0] : [r[2], ...(r[0] === 'checks' ? r[3].map((k) => k[1]) : r[0] === 'preset' ? Object.values(PRESETS[r[1]].list).map((v) => v[0]) : r[3] && typeof r[3] === 'object' && !Array.isArray(r[3]) ? Object.values(r[3]) : [])].join(' '));
 // その行を、はじめの値から変えているか
 function rowUsed(c, r) {
@@ -225,7 +227,7 @@ export class Props {
     r.type = 'range'; n.type = 'number';
     let lo = min, hi = max;
     if (id === 'x' || id === 'y') { hi = app.project[id === 'x' ? 'width' : 'height']; lo = -hi; }
-    if (id === 'scale') hi = 300; if (id === 'rotation') { lo = -360; hi = 360; } if (id === 'w' || id === 'h') hi = app.project.width; if (id === 'size') hi = 400;
+    if (id === 'scale' || id === 'rsX' || id === 'rsY') hi = 300; if (id === 'rotation') { lo = -360; hi = 360; } if (id === 'w' || id === 'h') hi = app.project.width; if (id === 'size') hi = 400;
     Object.assign(r, { min: lo, max: hi, step }); Object.assign(n, { min, max, step });
     for (const i of [r, n]) {
       i.dataset.prop = id; i.setAttribute('aria-label', label);
@@ -293,6 +295,7 @@ export class Props {
     if (type === 'num') return this.numRow(id, label);
     if (type === 'tanim') return this.textRow(id, label);
     if (type === 'anchor') return this.anchorRow(label);
+    if (type === 'resize') { const r = resizeRow(this); this.rows.push(r.draw); return r.el; }
     if (type === 'ruby') return this.rubyRow();
     if (type === 'tone') { const b = new ToneBox(this.app, () => this.list()); this.rows.push(() => b.draw()); return b.el; }
     if (type === 'lut') return this.lutRow();

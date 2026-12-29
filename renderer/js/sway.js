@@ -65,7 +65,7 @@ export function swaysAt(p, c, t, w, h, unit = 1) {
   if (!c.sway?.length) return null;
   const power = valueAt(c, 'swA', t) / 100, wind = valueAt(c, 'swW', t) / 100, f = c.start + t, sec = f / p.fps; if (!power && !wind) return null;
   const groups = []; for (let k = c; k.parent;) { const g = p.clips.find((q) => q.type === 'group' && q.gid === k.parent && q.start <= f && q.start + q.dur > f); if (!g || groups.includes(g)) break; groups.push(g); k = g; }
-  const live = [c, ...groups].some((k) => nudges(k) || rigMoves(p, k) || ['x', 'y', 'scale', 'rotation', 'anX', 'anY'].some((id) => k.keys?.[id]?.length > 1)); let track;
+  const live = [c, ...groups].some((k) => nudges(k) || rigMoves(p, k) || ['x', 'y', 'scale', 'rsX', 'rsY', 'rotation', 'anX', 'anY'].some((id) => k.keys?.[id]?.length > 1)); let track;
   const now = spot(p, c, groups, f, w * unit, h * unit), det = now[0] * now[3] - now[1] * now[2] < 0 ? -1 : 1;
   return c.sway.map((o, i) => {
     const A = curve(o, w, h), tip = A[N], root = A[0], loc = ([x, y]) => [(x - w / 2) * unit, (y - h / 2) * unit];

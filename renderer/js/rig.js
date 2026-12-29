@@ -40,7 +40,7 @@ export function rigMat(p, c, f) {
 }
 // 親をさかのぼって並べる（近い順）
 export function bosses(p, c, f = c.start) { const out = []; for (let k = c; (k = bossOf(p, k, f)) && !out.includes(k) && k !== c;) out.push(k); return out; }
-const MOVES = ['x', 'y', 'scale', 'rotation', 'anX', 'anY'];
+const MOVES = ['x', 'y', 'scale', 'rsX', 'rsY', 'rotation', 'anX', 'anY'];
 export const rigMoves = (p, c) => !!c.rig && bosses(p, c).some((k) => p.clips.some((q) => q.rn === k.rn && (nudges(q) || MOVES.some((id) => q.keys?.[id]?.length > 1))));
 
 const line = (p, c) => { const out = new Set(); const go = (k) => { if (!k.rig || out.has(k.rig.to)) return; out.add(k.rig.to); for (const q of p.clips) if (q.rn === k.rig.to) go(q); }; go(c); return out; }; // 先祖の名前
@@ -59,8 +59,10 @@ export function detach(p, c, f) {
   const t = Math.min(c.dur - 1, Math.max(0, f - c.start)), mark = () => { if (!hasAnchor(c) || !sizeOf) return [0, 0]; const z = sizeOf(p, c, t); return markOf(c, anchorOf(c, t, z.w, z.h)); };
   const was = mark(), px = c.px || 0, py = c.py || 0, x = valueAt(c, 'x', t), y = valueAt(c, 'y', t), to = at6(m, [x + px + was[0], y + py + was[1]]), back = m[0] * m[3] - m[1] * m[2] < 0, turn = (Math.atan2(back ? -m[1] : m[1], back ? -m[0] : m[0]) * 180) / Math.PI, k = grow(m), r = (v) => Math.round(v * 1e3) / 1e3;
   if (back) c.flipH = !c.flipH;
-  const now = mark(), change = (id, fn) => { if (c.keys?.[id]?.length) c.keys = { ...c.keys, [id]: c.keys[id].map((q) => ({ ...q, v: r(fn(q.v)) })) }; else c[id] = r(fn(c[id] ?? (id === 'scale' ? 100 : 0))); };
+  const now = mark(), change = (id, fn) => { if (c.keys?.[id]?.length) c.keys = { ...c.keys, [id]: c.keys[id].map((q) => ({ ...q, v: r(fn(q.v)) })) }; else c[id] = r(fn(c[id] ?? (['scale', 'rsX', 'rsY'].includes(id) ? 100 : 0))); };
   const dx = to[0] - px - now[0] - x, dy = to[1] - py - now[1] - y;
+  const kx = Math.hypot(m[0], m[1]) / k, ky = Math.hypot(m[2], m[3]) / k; // 親が縦と横で違う大きさなら、傾いていない子にはその比率も残す
+  if (Math.abs(kx - ky) > 1e-3 && Math.abs(Math.sin((valueAt(c, 'rotation', t) * Math.PI) / 180)) < 1e-3) { change('rsX', (v) => v * kx); change('rsY', (v) => v * ky); }
   change('x', (v) => v + dx); change('y', (v) => v + dy); change('scale', (v) => v * k); change('rotation', (v) => (back ? turn - v : v + turn));
 }
 // 貼り付けた複製どうしのつながりを、新しい名前に付け替える（親ごと複製したときは、複製の親に付く）

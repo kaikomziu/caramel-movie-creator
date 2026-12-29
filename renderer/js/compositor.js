@@ -1,7 +1,7 @@
 // 1 フレームの合成。プレビューと書き出しの両方がこれを使うので、見た目が一致する
 import { mediaOf, kindOf } from './model.js';
 import { valueAt, itemsAt, base, cameraAt, cameraClip, camFor } from './anim.js';
-import { nudge, nudges } from './clipanim.js';
+import { nudge, nudges, resized } from './clipanim.js';
 import { drawLine, drawWave, OPEN } from './shapes.js';
 import { particlesAt, drawParticles } from './particles.js';
 import { freshSound } from './sound.js';
@@ -226,8 +226,8 @@ export function pivotOf(p, c, t, rest) {
 }
 // アンカーを動かしても絵がずれないように合わせる、絵の真ん中の場所（自動のゆれや登場のアニメは入れない）
 export function centerOf(p, c, t) {
-  const s = sizeOf(p, c, t), a = anchorOf(c, t, s.w, s.h), k = valueAt(c, 'scale', t) / 100, rot = (valueAt(c, 'rotation', t) * Math.PI) / 180, [ax, ay] = shiftOf(c, a, k, k, rot), m = spinOf(p, c, t, s.w, s.h, k);
-  const [x, y] = m ? apply(m, 0, 0) : [0, 0], X = x * k * (c.flipH ? -1 : 1), Y = y * k * (c.flipV ? -1 : 1), cs = Math.cos(rot), sn = Math.sin(rot);
+  const s = sizeOf(p, c, t), a = anchorOf(c, t, s.w, s.h), k = valueAt(c, 'scale', t) / 100, kx = (k * valueAt(c, 'rsX', t)) / 100, ky = (k * valueAt(c, 'rsY', t)) / 100, rot = (valueAt(c, 'rotation', t) * Math.PI) / 180, [ax, ay] = shiftOf(c, a, kx, ky, rot), m = spinOf(p, c, t, s.w, s.h, k);
+  const [x, y] = m ? apply(m, 0, 0) : [0, 0], X = x * kx * (c.flipH ? -1 : 1), Y = y * ky * (c.flipV ? -1 : 1), cs = Math.cos(rot), sn = Math.sin(rot);
   return [valueAt(c, 'x', t) + ax + X * cs - Y * sn, valueAt(c, 'y', t) + ay + X * sn + Y * cs];
 }
 
@@ -473,6 +473,7 @@ function drawCore(g, p, it, q, getImage, z, plain) {
   const d = transition(g, p, q, trans, (c.of || kindOf(p, c)) !== 'video');
   const n = nudge(p, c, t), alpha = Math.min(1, (v('opacity') / 100) * d.alpha * n.alpha * mod.a), k = (v('scale') / 100) * d.scale * n.scale * mod.s, op = plain ? 'source-over' : blendOf(c);
   if (alpha <= 0 || k <= 0 || Math.abs(n.sx * n.sy) < 1e-5) { g.restore(); return; }
+  const fine = k * (resized(c) ? Math.max(1, v('rsX') / 100, v('rsY') / 100) : 1); // 絵の細かさ。リサイズで伸ばすぶんも細かく描く
   const size = hasAnchor(c) && sizeOf(p, c, t), an = size && anchorOf(c, t, size.w, size.h), [ax, ay] = markOf(c, an);
   const place = (o) => {
     o.translate((p.width / 2 + v('x') + d.x + n.x + mod.x + (c.px || 0) + ax) * q, (p.height / 2 + v('y') + d.y + n.y + mod.y + (c.py || 0) + ay) * q);
@@ -495,7 +496,7 @@ function drawCore(g, p, it, q, getImage, z, plain) {
   };
 
   if (c.type === 'group') {
-    const inner = (o) => { place(o); o.translate(-p.width / 2 - (c.px || 0), -p.height / 2 - (c.py || 0)); o.scale(1 / q, 1 / q); drawList(o, p, it.children, q, getImage, z * k); };
+    const inner = (o) => { place(o); o.translate(-p.width / 2 - (c.px || 0), -p.height / 2 - (c.py || 0)); o.scale(1 / q, 1 / q); drawList(o, p, it.children, q, getImage, z * fine); };
     const deep = deepOf(p, c, t, c.pw, c.ph, k, n, d);
     if (alpha === 1 && op === 'source-over' && fx.filter === 'none' && !fx.glow && !c.mask && !lv && !gr && !deep && !it.children.some((k) => k.c.type === 'adjust')) { const m = g.mark; g.mark = null; inner(g); g.mark = m; } // 何も掛けないなら直接描く（速い）。mark は中身 1 つ分の範囲になってしまうので、書かせない
     else {
@@ -514,7 +515,7 @@ function drawCore(g, p, it, q, getImage, z, plain) {
   let img, w, h, pad = 0, fw, fh, ex = 0; const wide = isEndless(p, c);
   if (wide && c.type === 'deco') { ({ w, h } = sizeOf(p, c, t)); fw = w; fh = h; }
   else if (c.type && c.type !== 'flip') {
-    const r = vector(p, c, t, q * k * z);
+    const r = vector(p, c, t, q * fine * z);
     ({ img, pad, w, h } = r); ex = r.ex || 0; // ex: 文字のアニメがはみ出すために広げたぶん
     fw = img.width / r.res; fh = img.height / r.res; // 端数の切り上げで伸びないように、実際の絵の大きさを使う
   } else {
@@ -525,14 +526,14 @@ function drawCore(g, p, it, q, getImage, z, plain) {
   }
   const hair = swaysAt(p, c, t, w, h)?.filter((l) => !l.on || !hasLayer(p, c, l.on)); // PSD のレイヤーを揺らす分は、puppet で済んでいる
   if (hair?.length) {
-    const r = bend(img, -pad, -pad, fw, fh, hair, q * k * z);
+    const r = bend(img, -pad, -pad, fw, fh, hair, q * fine * z);
     if (r) { const [s, sg] = stage(6, r.cv.width, r.cv.height); sg.drawImage(r.cv, 0, 0); img = s; pad += r.m; ex += r.m; fw += r.m * 2; fh += r.m * 2; }
   }
 
   // 線のぷるぷる。画面に出る細かさの絵にしてから歪ませる。文字と図形は、はみ出すぶんだけまわりを広げる
   const boil = BOIL_KINDS.includes(kindOf(p, c)) && boilAt(p, c, t);
   if (boil) {
-    const more = isText(c) || c.type === 'shape' ? Math.ceil(boil.amp * 1.4) + 1 : 0, bw = fw + more * 2, bh = fh + more * 2, e = q * k * z, m = Math.min(1, 4096 / bw / e, 4096 / bh / e) * e;
+    const more = isText(c) || c.type === 'shape' ? Math.ceil(boil.amp * 1.4) + 1 : 0, bw = fw + more * 2, bh = fh + more * 2, e = q * fine * z, m = Math.min(1, 4096 / bw / e, 4096 / bh / e) * e;
     const [s, sg] = stage(8, Math.max(1, Math.round(bw * m)), Math.max(1, Math.round(bh * m))), mx = s.width / bw, my = s.height / bh;
     sg.imageSmoothingQuality = 'high'; sg.drawImage(img, more * mx, more * my, fw * mx, fh * my);
     const r = shiver(s, bw, bh, boil, !more); sg.clearRect(0, 0, s.width, s.height); sg.drawImage(r, 0, 0);
@@ -562,7 +563,7 @@ function drawCore(g, p, it, q, getImage, z, plain) {
     }
   }
   if (deep || (c.chroma && !wide) || c.mask || crop.some((n) => n > 0) || radius > 0 || mosaic >= 1) {
-    const e = q * k * z, m = Math.min(1, 4096 / fw / e, 4096 / fh / e) * e, sw = Math.max(1, Math.round(fw * m)), sh = Math.max(1, Math.round(fh * m));
+    const e = q * fine * z, m = Math.min(1, 4096 / fw / e, 4096 / fh / e) * e, sw = Math.max(1, Math.round(fw * m)), sh = Math.max(1, Math.round(fh * m));
     let [s, sg] = stage(0, sw, sh);
     sg.drawImage(img, 0, 0, sw, sh);
     if (c.chroma && !wide) { const r = chroma(s, sw, sh, c.chroma, v('keyTol'), v('keySoft')); [s, sg] = stage(1, sw, sh); sg.drawImage(r, 0, 0); }
@@ -627,7 +628,7 @@ function pose(p, it) {
 }
 // 親子付けの変形を掛ける。戻り値は拡大率
 function ride(o, p, it, q) { const m = it.c.rig && rigMat(p, it.c, it.c.start + it.t); if (m) o.transform(m[0], m[1], m[2], m[3], m[4] * q, m[5] * q); return grow(m); }
-const moving = (c) => c.tin || c.tout || nudges(c) || ['x', 'y', 'scale', 'rotation', 'anX', 'anY'].some((i) => c.keys?.[i]?.length > 1);
+const moving = (c) => c.tin || c.tout || nudges(c) || ['x', 'y', 'scale', 'rsX', 'rsY', 'rotation', 'anX', 'anY'].some((i) => c.keys?.[i]?.length > 1);
 function drawBlur(g, p, it, q, getImage, z) {
   const { c } = it, open = valueAt(c, 'mb', it.t) / 100, f = c.start + it.t;
   if (!open || !(moving(c) || rigMoves(p, c))) return false;

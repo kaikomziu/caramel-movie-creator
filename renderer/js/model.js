@@ -49,10 +49,12 @@ export function addText(p, start, layer = 0) {
 }
 // セリフ。素材（読み上げた音声）と字幕を 1 つのクリップで持つ。同じ話し手の前のセリフがあれば、見た目と声の設定を引き継ぐ
 export const TEXT_DECO = ['rubyS', 'st2', 'st2W', 'st3', 'st3W', 'tg2', 'tg3', 'tgA'];
-export const VOICE_STYLE = ['font', 'bold', 'italic', 'color', 'stroke', 'strokeW', ...TEXT_DECO, 'bg', 'align', 'size', 'spacing', 'line', 'wrap', 'x', 'y', 'scale', 'rotation', 'anX', 'anY', 'opacity', 'volume', 'sub', 'shadow', 'shadowColor', 'shadowD', 'shadowB', 'glow', 'blend', 'cam', 'ain', 'aout', 'aloop', 'cin', 'cout', 'cloop'];
+export const VOICE_STYLE = ['font', 'bold', 'italic', 'color', 'stroke', 'strokeW', ...TEXT_DECO, 'bg', 'align', 'size', 'spacing', 'line', 'wrap', 'x', 'y', 'scale', 'rsX', 'rsY', 'rotation', 'anX', 'anY', 'opacity', 'volume', 'sub', 'shadow', 'shadowColor', 'shadowD', 'shadowB', 'glow', 'blend', 'cam', 'ain', 'aout', 'aloop', 'cin', 'cout', 'cloop'];
+let kept = () => null; // ほかのプロジェクトで最後に使った見た目。keep.js が渡す
+export const giveKept = (f) => { kept = f; };
 export function addVoice(p, media, v, start, layer = 0) {
   const before = p.clips.filter((c) => c.type === 'voice' && c.who === v.who).sort((a, b) => b.start - a.start);
-  const from = before.find((c) => c.start <= start) || before[0];
+  const from = before.find((c) => c.start <= start) || before[0] || kept(p, `v:${v.who}`);
   const hue = [...v.who].reduce((n, ch) => (n * 31 + ch.codePointAt(0)) % 360, 7);
   const c = place(p, { type: 'voice', mediaId: media.id, ...v }, Math.max(1, Math.ceil(media.duration * p.fps)), start, layer);
   Object.assign(c, { font: 'Yu Gothic UI', bold: true, color: '#ffffff', stroke: hsl(hue), strokeW: Math.round(p.height / 180), align: 'center', size: Math.round(p.height / 15), wrap: Math.round(p.width * 0.9), y: Math.round(p.height * 0.38), sub: true, cam: 0 }); // 字幕はカメラで動かさない
@@ -73,7 +75,7 @@ export function setVoice(p, c, media) {
 // 自動字幕。1 つのレイヤーにまとめて並べる。前の自動字幕があれば、その見た目を使う
 export const CAPTION_STYLE = VOICE_STYLE.filter((k) => !['volume', 'sub'].includes(k));
 export function addCaptions(p, segs, above = 0) {
-  const old = p.clips.find((c) => c.cap), list = [];
+  const old = p.clips.find((c) => c.cap) || kept(p, 'cap'), list = [];
   let last = 0;
   for (const s of segs) {
     const start = Math.max(last, Math.round(s.start * p.fps)), end = Math.round(s.end * p.fps);
@@ -86,7 +88,7 @@ export function addCaptions(p, segs, above = 0) {
   return list.map(([text, start, dur]) => {
     const c = place(p, { type: 'text', text, cap: true }, dur, start, l);
     Object.assign(c, { font: 'Yu Gothic UI', bold: true, color: '#ffffff', stroke: '#000000', strokeW: Math.round(p.height / 180), align: 'center', size: Math.round(p.height / 18), wrap: Math.round(p.width * 0.9), y: Math.round(p.height * 0.38), cam: 0 });
-    if (old) for (const k of CAPTION_STYLE) if (old[k] !== undefined) c[k] = old[k];
+    if (old) for (const k of CAPTION_STYLE) if (old[k] !== undefined) c[k] = structuredClone(old[k]);
     return c;
   });
 }

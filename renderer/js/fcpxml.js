@@ -41,10 +41,10 @@ export function toFcpxml(p, name = 'CMC', sizeOf = plainSize(p)) {
     const { c } = o, from = inside(o); let s = '';
     if ((o.kind === 'video' || o.kind === 'audio') && Math.abs(mean(c) - 1) > 1e-6) { const n = Math.round((o.m.duration * fps) / mean(c)); s += `<timeMap><timept time="0s" value="0s" interp="linear"/><timept time="${T(n)}" value="${T(o.m.duration * fps)}" interp="linear"/></timeMap>`; }
     if (o.kind !== 'audio') {
-      const [read, fine] = baked(c, sizeOf), pts = pointsOf(c, ['x', 'y', 'scale', 'rotation', 'opacity'], read, straight, fine);
-      const val = { position: (q) => `${+((q.x * 100) / p.height).toFixed(4)} ${+((-q.y * 100) / p.height).toFixed(4)}`, scale: (q) => `${+(q.scale / 100).toFixed(5)} ${+(q.scale / 100).toFixed(5)}`, rotation: (q) => String(+(-q.rotation).toFixed(3)) || '0', amount: (q) => String(+(q.opacity / 100).toFixed(4)) };
+      const [read, fine] = baked(c, sizeOf), pts = pointsOf(c, ['x', 'y', 'scale', 'rsX', 'rsY', 'rotation', 'opacity'], read, straight, fine);
+      const val = { position: (q) => `${+((q.x * 100) / p.height).toFixed(4)} ${+((-q.y * 100) / p.height).toFixed(4)}`, scale: (q) => `${+((q.scale * q.rsX) / 1e4).toFixed(5)} ${+((q.scale * q.rsY) / 1e4).toFixed(5)}`, rotation: (q) => String(+(-q.rotation).toFixed(3)) || '0', amount: (q) => String(+(q.opacity / 100).toFixed(4)) };
       const anim = (id) => (new Set(pts.map(([, q]) => val[id](q))).size > 1 ? `<param name="${id}"><keyframeAnimation>${pts.map(([t, q]) => `<keyframe time="${T(from + t)}" value="${val[id](q)}"/>`).join('')}</keyframeAnimation></param>` : '');
-      const at = pts[0][1], tr = ['position', 'scale', 'rotation'], moved = at.x || at.y || at.scale !== 100 || at.rotation || tr.some(anim);
+      const at = pts[0][1], tr = ['position', 'scale', 'rotation'], moved = at.x || at.y || at.scale !== 100 || at.rsX !== 100 || at.rsY !== 100 || at.rotation || tr.some(anim);
       if (o.kind !== 'text') s += '<adjust-conform type="fit"/>';
       if (moved) s += `<adjust-transform position="${val.position(at)}" scale="${val.scale(at)}" rotation="${val.rotation(at)}" anchor="0 0">${tr.map(anim).join('')}</adjust-transform>`;
       if (at.opacity !== 100 || anim('amount')) s += `<adjust-blend amount="${val.amount(at)}">${anim('amount')}</adjust-blend>`;
@@ -137,9 +137,9 @@ export function fromFcpxml(text) {
     };
     if (o.kind !== 'audio') for (const a of e.kids) {
       if (a.tag === 'adjust-transform') {
-        const [x, y] = (a.at.position || '0 0').split(/\s+/).map(Number), [sx, sy] = (a.at.scale || '1 1').split(/\s+/).map(Number); if (Math.abs(sx - (sy ?? sx)) > 1e-3) L.add('縦横で違う拡大率');
+        const [x, y] = (a.at.position || '0 0').split(/\s+/).map(Number), [sx, sy] = (a.at.scale || '1 1').split(/\s+/).map(Number); const tall = ([u, v]) => (u && v !== undefined ? Math.min(1000, Math.max(1, Math.abs(v / u) * 100)) : 100); // 縦横で違う拡大率は、縦の倍率にする
         Object.assign(o.set, { x: (x * H) / 100, y: (-y * H) / 100, scale: sx * 100, rotation: -Number(a.at.rotation || 0) });
-        keys(a, 'position', [['x', ([v]) => (v * H) / 100], ['y', ([, v]) => (-v * H) / 100]]); keys(a, 'scale', [['scale', ([v]) => v * 100]]); keys(a, 'rotation', [['rotation', ([v]) => -v]]);
+        keys(a, 'position', [['x', ([v]) => (v * H) / 100], ['y', ([, v]) => (-v * H) / 100]]); if (Math.abs(sx - (sy ?? sx)) > 1e-3) o.set.rsY = tall([sx, sy]); keys(a, 'scale', [['scale', ([v]) => v * 100], ['rsY', tall]]); if (o.keys.rsY?.every((q) => Math.abs(q.v - 100) < 0.1)) { delete o.keys.rsY; delete o.set.rsY; } keys(a, 'rotation', [['rotation', ([v]) => -v]]);
       } else if (a.tag === 'adjust-blend') { o.set.opacity = Number(a.at.amount ?? 1) * 100; keys(a, 'amount', [['opacity', ([v]) => v * 100]]); }
       else if (a.tag === 'adjust-crop') L.add('切り抜き');
       else if (/^filter-/.test(a.tag)) L.add(a.at.name || '効果');

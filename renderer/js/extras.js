@@ -1,5 +1,6 @@
 // 範囲・目印・レイヤー・クリッピング・素材の作り直し・音の調整・スポイト・追尾の操作
 import * as M from './model.js';
+import { keptDuck } from './keep.js';
 import * as A from './anim.js';
 import { askDialog } from './dialogs.js';
 import { Tracker, gray, smooth, thin } from './track.js';
@@ -103,7 +104,7 @@ export function initExtras(o) { // o: { app, say, edit, selected, player, timeli
     edit(() => { for (const [id, v] of got) { const c = p().clips.find((k) => k.id === id); if (v) c.lv = v; else delete c.lv; } });
     say(`${got.length} 個の音の大きさをそろえました${quiet ? `（${quiet} 個はほとんど無音なのでそのまま）` : ''}`);
   }
-  const duck = () => { const l = list(heard, '下げたい曲（音のあるクリップ）を選んでから押してください'); if (!l.length) return; const on = !(l[0].duck > 0); edit(() => { for (const c of l) c.duck = on ? 12 : 0; }); say(on ? '声が鳴っている間だけ、この曲を下げます。下げる量と、どの声に合わせるかは「声のときに下げる」で変えられます' : '声に合わせて下げるのをやめました'); };
+  const duck = () => { const l = list(heard, '下げたい曲（音のあるクリップ）を選んでから押してください'); if (!l.length) return; const on = !(l[0].duck > 0); edit(() => { for (const c of l) c.duck = on ? keptDuck() : 0; }); say(on ? '声が鳴っている間だけ、この曲を下げます。下げる量と、どの声に合わせるかは「声のときに下げる」で変えられます' : '声に合わせて下げるのをやめました'); };
 
   // ---- クリッピング
   const clipDown = () => {

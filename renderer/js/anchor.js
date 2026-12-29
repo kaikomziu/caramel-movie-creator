@@ -46,7 +46,7 @@ export function baked(c, sizeOf) {
   const read = (k, id, t) => {
     const v = valueAt(k, id, t); if (id !== 'x' && id !== 'y') return v;
     const { w, h } = sizeOf(k, t), s = valueAt(k, 'scale', t) / 100;
-    return v + shiftOf(k, anchorOf(k, t, w, h), s, s, (valueAt(k, 'rotation', t) * Math.PI) / 180)[id === 'x' ? 0 : 1];
+    return v + shiftOf(k, anchorOf(k, t, w, h), (s * valueAt(k, 'rsX', t)) / 100, (s * valueAt(k, 'rsY', t)) / 100, (valueAt(k, 'rotation', t) * Math.PI) / 180)[id === 'x' ? 0 : 1];
   };
-  return [read, ['rotation', 'scale', 'anX', 'anY'].some((id) => c.keys?.[id]?.length > 1 || c.rep?.[id])];
+  return [read, ['rotation', 'scale', 'rsX', 'rsY', 'anX', 'anY'].some((id) => c.keys?.[id]?.length > 1 || c.rep?.[id])];
 }

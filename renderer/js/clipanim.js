@@ -65,15 +65,19 @@ export const newCloop = (type) => ({ type, amp: 100, hz: ['spin', 'coin', 'orbit
 export function scaleClip(c, k) { for (const id of ['cin', 'cout']) if (c[id]) c[id] = { ...c[id], dur: Math.max(1, Math.round(c[id].dur * k)) }; }
 
 const still = Object.freeze({ x: 0, y: 0, rot: 0, scale: 1, sx: 1, sy: 1, alpha: 1, blur: 0, rx: 0, ry: 0, glow: 0, bright: 0, hue: 0, gl: 0, zb: 0, wh: 0 });
+// リサイズ（横と縦の倍率）を使っているか。動きではないので、nudges には入れない
+export const resized = (c) => ['rsX', 'rsY'].some((id) => (c[id] ?? 100) !== 100 || c.keys?.[id]?.length);
 export const nudges = (c) => !!(c.cin || c.cout || c.cloop) || wobbles(c) || reacts(c);
 // 時刻 t に、キーフレームの動きへ足すもの全部
 export function nudge(p, c, t) {
-  if (!nudges(c)) return still;
+  const wide = resized(c) ? { sx: valueAt(c, 'rsX', t) / 100, sy: valueAt(c, 'rsY', t) / 100 } : null;
+  if (!nudges(c)) return wide ? { ...still, ...wide } : still;
   const o = { ...still, ...wobble(p, c, t) }, W = p.width, H = p.height, f = c.start + t;
   const put = (d) => {
     o.x += d.x || 0; o.y += d.y || 0; o.rot += d.r || 0; o.scale *= Math.max(0, d.s ?? 1); o.sx *= d.sx ?? 1; o.sy *= d.sy ?? 1; o.alpha *= d.a ?? 1; o.blur += d.b || 0;
     o.rx += d.rx || 0; o.ry += d.ry || 0; o.glow += d.g || 0; o.hue += d.hue || 0; o.gl += d.gl || 0; o.zb += d.zb || 0; o.wh += d.wh || 0;
   };
+  if (wide) put(wide);
   const a = CIN[c.cin?.type] && c.cin, z = CIN[c.cout?.type] && c.cout, l = CLOOP[c.cloop?.type] && c.cloop;
   const fit = Math.min(1, c.dur / Math.max(1, (a?.dur || 0) + (z?.dur || 0))), at = t + 0.5; // 短いクリップでは縮めて収める
   if (a && at < a.dur * fit) put(CIN[a.type][2](Math.max(0, at / (a.dur * fit)), W, H, (a.amp ?? 100) / 100, false, Math.floor(f)));

@@ -65,8 +65,8 @@ export class Voice {
     return this.busy = this.busy.then(() => this.add([{ text, o }])).catch((e) => { this.app.say(e.message, true); if (!$('say').value) $('say').value = text; });
   }
   paramsOf(o) { // 同じ話し手の前のセリフから、速さなどを引き継ぐ
-    const c = this.app.project.clips.filter((k) => k.type === 'voice' && k.who === o.who).sort((a, b) => b.start - a.start)[0];
-    return { engine: o.engine, engineName: o.engineName, voice: o.voice, ...Object.fromEntries(Object.entries(PARAMS).map(([k, d]) => [k, c?.voice?.[k] ?? d])) };
+    const c = this.app.project.clips.filter((k) => k.type === 'voice' && k.who === o.who).sort((a, b) => b.start - a.start)[0], old = c ? null : this.app.keptVoice(o.who); // なければ、ほかのプロジェクトで最後に使った設定
+    return { engine: o.engine, engineName: o.engineName, voice: o.voice, ...Object.fromEntries(Object.entries(PARAMS).map(([k, d]) => [k, c?.voice?.[k] ?? old?.[k] ?? d])) };
   }
   // lines: [{ text, o }]。再生位置から順に並べ、最後の終わりへ再生位置を動かす
   async add(lines, gap = 0) {

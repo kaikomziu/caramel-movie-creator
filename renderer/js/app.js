@@ -35,6 +35,7 @@ import { readOf } from './ruby.js';
 import { initArrange } from './arrange.js';
 import { initGuides } from './guides.js';
 import { spoken, listen, ducks } from './duck.js';
+import * as keep from './keep.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
@@ -54,6 +55,7 @@ const app = {
   peek(a, b) { const back = app.peeking?.back ?? player.frame; player.pause(); player.seek(a); app.peeking = { to: b, back }; player.play(); },
   run: (id) => act(id), refresh: () => refresh(), freeTop: () => freeTop(), follow: () => timeline.follow(), loadPeaks: (m) => loadPeaks(m), remake: (ids) => { if (ids.length) voice.remake(ids); },
   findFonts: (w) => fontsDialog(say, w),
+  keptVoice: keep.keptVoice,
   voicesReady: () => props.reload(), get voice() { return voice; },
   pause() { player.pause(); }, edit: (fn) => edit(fn), say: (t, e) => say(t, e),
   seek(f) { app.peeking = null; player.seek(f); },
@@ -61,6 +63,7 @@ const app = {
   begin() { app.pending ??= JSON.stringify(app.project); },
   commit() {
     if (app.pending && app.pending !== JSON.stringify(app.project)) { app.undo.push(app.pending); if (app.undo.length > 200) app.undo.shift(); app.redo = []; for (let n = app.undo.reduce((s, t) => s + t.length, 0); n > 1.5e8 && app.undo.length > 1;) n -= app.undo.shift().length; } // コマ描きの線が多いと大きくなるので、合計でも止める
+    if (app.pending) keep.changed(app.project);
     app.pending = null;
     refresh();
   },
@@ -364,6 +367,7 @@ function replaceProject(p, file, session) {
   clearTimeout(autoTimer); autoTimer = 0; app.session = session || M.newId();
   player.pause(); player.reset(); proxied.clear(); handles.pen = null; handles.endHair(false); handles.endPick(null); handles.aimAnchor(false); cel.stop(); app.epoch++; lighting.clear(); app.rec?.stop(false); app.tracking = false;
   Object.assign(app, { project: p, file, selection: [], selKeys: [], undo: [], redo: [], pending: null });
+  keep.opened(p);
   app.saved = session ? '' : content(); // 自動保存から戻したものは、まだ保存していない
   player.seek(0); layout(); refresh(); timeline.fit();
   for (const m of app.project.media) loadLight(m);
@@ -410,7 +414,7 @@ function step(from, to) {
   const media = app.project.media;
   app.project = JSON.parse(from.pop()); app.selKeys = [];
   // 読み込んだ素材は、元に戻しても一覧に残す
-  app.project.media = media;
+  app.project.media = media; keep.changed(app.project);
   layout(); refresh();
 }
 

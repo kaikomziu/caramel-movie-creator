@@ -1,6 +1,7 @@
 // プレビュー上でつかんで、移動・拡大・回転する
 import * as M from './model.js';
 import * as A from './anim.js';
+import { sideId, sideMax } from './resize.js';
 import { boxOf, cornersOf, lookThrough, sizeOf, pivotOf, centerOf, spinOf } from './compositor.js';
 import { hasAnchor, setAnchor } from './anchor.js';
 import { apply, undo } from './gl.js';
@@ -56,7 +57,7 @@ export class Handles {
     this.shape(c, pts); app.commit(); app.say('線を引きました。左の「動き」にある「線が描かれる」で、伸びていくようにできます');
   }
   shape(c, pts) {
-    const { project: p } = this.app, a = pts[0], z = pts.at(-1), keys = { ...c.keys }; for (const id of ['x', 'y', 'scale', 'rotation', 'w', 'h']) delete keys[id]; for (const id of ['anX', 'anY']) { delete keys[id]; delete c[id]; } c.keys = keys; c.scale = 100; c.flipH = c.flipV = false;
+    const { project: p } = this.app, a = pts[0], z = pts.at(-1), keys = { ...c.keys }; for (const id of ['x', 'y', 'scale', 'rsX', 'rsY', 'rotation', 'w', 'h']) delete keys[id]; c.rsX = c.rsY = 100; for (const id of ['anX', 'anY']) { delete keys[id]; delete c[id]; } c.keys = keys; c.scale = 100; c.flipH = c.flipV = false;
     const put = (x, y) => { c.x = Math.round((x - p.width / 2 - (c.px || 0)) * 10) / 10; c.y = Math.round((y - p.height / 2 - (c.py || 0)) * 10) / 10; };
     if (c.shape === 'stroke') { c.w = Math.max(1, Math.round(Math.hypot(z[0] - a[0], z[1] - a[1]))); c.h = 1; c.rotation = Math.round((Math.atan2(z[1] - a[1], z[0] - a[0]) * 1800) / Math.PI) / 10; put((a[0] + z[0]) / 2, (a[1] + z[1]) / 2); return; }
     const X = pts.map((q) => q[0]), Y = pts.map((q) => q[1]), x0 = Math.min(...X), y0 = Math.min(...Y), w = Math.max(1, Math.max(...X) - x0), h = Math.max(1, Math.max(...Y) - y0);
@@ -167,6 +168,13 @@ export class Handles {
     const m = this.outer(c), k = this.scale() * Math.sqrt(Math.abs(m.a * m.d - m.b * m.c)), z = this.into(m, pt);
     return this.path(c).find((q) => Math.hypot(q.at[0] - z[0], q.at[1] - z[1]) * k < 8) || null;
   }
+  // 辺の真ん中のつまみ（右・下・左・上）。立体や変形、端のない背景、小さすぎるものには出さない
+  sides(c) {
+    if (this.bend || this.spot || isEndless(this.app.project, c) || cornersOf(this.app.project, c, this.app.frame - c.start).bent) return [];
+    const m = this.outer(c), b = this.box(c), k = this.scale() * Math.sqrt(Math.abs(m.a * m.d - m.b * m.c)), cs = Math.cos(b.rot), sn = Math.sin(b.rot), w = Math.abs(b.w), h = Math.abs(b.h);
+    return [[1, 0], [0, 1], [-1, 0], [0, -1]].map(([i, j], n) => ({ n, axis: i ? 0 : 1, u: i ? [cs, sn] : [-sn, cs], at: [b.x + (i * w * cs - j * h * sn) / 2, b.y + (i * w * sn + j * h * cs) / 2], ok: (i ? h : w) * k > 44 })).filter((s) => s.ok);
+  }
+  side(c, pt) { const m = this.outer(c), z = this.into(m, pt), k = this.scale() * Math.sqrt(Math.abs(m.a * m.d - m.b * m.c)); return this.sides(c).find((s) => Math.hypot(s.at[0] - z[0], s.at[1] - z[1]) * k < 9) || null; }
   zone(c, pt) {
     const m = this.outer(c), b = this.box(c), k = this.scale() * Math.sqrt(Math.abs(m.a * m.d - m.b * m.c)), [x, y] = this.local(b, this.into(m, pt)), r = 11 / k;
     if (c.mask === 'path') { const { to } = this.maskMap(c), i = (c.maskPath || []).findIndex((q) => { const a = to(q), z = this.into(m, pt); return Math.hypot(a[0] - z[0], a[1] - z[1]) < r; }); if (i >= 0) return i; }
@@ -227,7 +235,7 @@ export class Handles {
     }
     const strand = c && this.onHair(c, pt);
     if (strand) { app.pause(); app.swayAt = strand.i; this.drag = { id: c.id, z: 'hair', m: new DOMMatrix(), pt, ...strand }; this.cv.setPointerCapture(e.pointerId); app.refresh(); return; }
-    let z = c && this.zone(c, pt);
+    let z = c && this.zone(c, pt); const edge = c && (z === 'move' || z === null) && this.side(c, pt); if (edge) z = 'side';
     if (z === null || z === 'move') { // 手前のものから選ぶ。選択中のものがその場所にあれば、そのまま使う
       const top = this.top(pt);
       if (!z) { c = top; z = c && 'move'; app.select(c ? [c.id] : []); }
@@ -237,8 +245,9 @@ export class Handles {
     const m = this.outer(c), b = this.box(c), t = app.frame - c.start;
     pt = this.into(m, pt); const o = pivotOf(app.project, c, t);
     if (z === 'size' && !e.ctrlKey && !this.bend && Math.hypot(pt[0] - o[0], pt[1] - o[1]) * this.scale() < 16) z = 'move'; // アンカーのある角では大きさを変えられないので、移動にする
+    const far = edge ? (pt[0] - o[0]) * edge.u[0] + (pt[1] - o[1]) * edge.u[1] : 0; if (edge && Math.abs(far) * this.scale() < 16) z = 'move'; // アンカーのある辺も同じ
     if (z === 'size' && (e.ctrlKey || this.bend)) z = 'quad';
-    this.drag = { id: c.id, z, corner: this.corner, qx: A.valueAt(c, `qx${Math.max(0, this.corner)}`, t), qy: A.valueAt(c, `qy${Math.max(0, this.corner)}`, t), m, pt, b, o, t, x: A.valueAt(c, 'x', t), y: A.valueAt(c, 'y', t), s: A.valueAt(c, 'scale', t), r: A.valueAt(c, 'rotation', t), a: Math.atan2(pt[1] - o[1], pt[0] - o[0]), d: Math.hypot(pt[0] - o[0], pt[1] - o[1]) };
+    this.drag = { id: c.id, z, edge, far, sv: edge && A.valueAt(c, sideId(c, edge.axis), t), corner: this.corner, qx: A.valueAt(c, `qx${Math.max(0, this.corner)}`, t), qy: A.valueAt(c, `qy${Math.max(0, this.corner)}`, t), m, pt, b, o, t, x: A.valueAt(c, 'x', t), y: A.valueAt(c, 'y', t), s: A.valueAt(c, 'scale', t), r: A.valueAt(c, 'rotation', t), a: Math.atan2(pt[1] - o[1], pt[0] - o[0]), d: Math.hypot(pt[0] - o[0], pt[1] - o[1]) };
     this.cv.setPointerCapture(e.pointerId);
   }
   move(e) {
@@ -258,7 +267,9 @@ export class Handles {
     if (!d) { const h = this.guides?.hit(pt) || null; if (h?.n !== this.hot?.n || h?.i !== this.hot?.i) { this.hot = h; this.draw(); } if (h) { this.cv.style.cursor = h.i ? 'ns-resize' : 'ew-resize'; return; } }
     if (!d && this.cam()) { this.cv.style.cursor = 'grab'; return; }
     if (!d && this.spot && this.sel()) { this.cv.style.cursor = 'crosshair'; return; }
-    if (!d) { const c = this.sel(), z = c && this.zone(c, pt); this.cv.style.cursor = this.pen || this.ink ? 'crosshair' : c && (this.onPath(c, pt) || this.onHair(c, pt)) ? 'pointer' : typeof z === 'number' ? 'pointer' : { rot: 'grab', size: 'nwse-resize', move: 'move' }[z] || 'default'; return; }
+    if (!d) { const c = this.sel(), z = c && this.zone(c, pt), edge = c && !this.pen && !this.ink && (z === 'move' || z === null) && !this.onPath(c, pt) && !this.onHair(c, pt) && this.side(c, pt);
+      if (edge) { const m = this.outer(c), [x, y] = edge.u, a = (Math.atan2(m.b * x + m.d * y, m.a * x + m.c * y) * 4) / Math.PI; this.cv.style.cursor = ['ew-resize', 'nwse-resize', 'ns-resize', 'nesw-resize'][((Math.round(a) % 4) + 4) % 4]; return; }
+      this.cv.style.cursor = this.pen || this.ink ? 'crosshair' : c && (this.onPath(c, pt) || this.onHair(c, pt)) ? 'pointer' : typeof z === 'number' ? 'pointer' : { rot: 'grab', size: 'nwse-resize', move: 'move' }[z] || 'default'; return; }
     const raw = pt; pt = this.into(d.m, pt);
     if (!d.moved && Math.hypot(pt[0] - d.pt[0], pt[1] - d.pt[1]) * this.scale() < 3) return;
     if (!d.moved) { d.moved = true; app.begin(); }
@@ -294,6 +305,7 @@ export class Handles {
     } else if (d.z === 'quad') { // 四隅の 1 つだけを動かす
       const dx = pt[0] - d.pt[0], dy = pt[1] - d.pt[1], cs = Math.cos(-d.b.rot), sn = Math.sin(-d.b.rot);
       set(`qx${d.corner}`, d.qx + (((dx * cs - dy * sn) * (c.flipH ? -1 : 1)) / Math.max(1, d.b.w)) * 100); set(`qy${d.corner}`, d.qy + (((dx * sn + dy * cs) * (c.flipV ? -1 : 1)) / Math.max(1, d.b.h)) * 100);
+    } else if (d.z === 'side') { const id = sideId(c, d.edge.axis), q = ((pt[0] - d.o[0]) * d.edge.u[0] + (pt[1] - d.o[1]) * d.edge.u[1]) / d.far; set(id, Math.min(sideMax(id), Math.max(1, d.sv * q))); // 横か縦だけを変える
     } else if (d.z === 'size') set('scale', Math.max(1, (d.s * Math.hypot(pt[0] - d.o[0], pt[1] - d.o[1])) / Math.max(1, d.d)));
     else {
       let a = ((Math.atan2(pt[1] - d.o[1], pt[0] - d.o[0]) - d.a) * 180) / Math.PI;
@@ -348,6 +360,7 @@ export class Handles {
     const line = (pts, close) => { g.beginPath(); pts.forEach((n, i) => g[i ? 'lineTo' : 'moveTo'](...n)); if (close) g.closePath(); g.stroke(); };
     g.strokeStyle = c.type === 'group' ? '#e2d27a' : '#ffb765'; g.lineWidth = 1.5; line(q, true); line([up, knob]);
     g.fillStyle = this.bend ? '#8fd3ff' : '#fff1dc'; for (const [i, j] of q) { g.fillRect(i - 5, j - 5, 10, 10); g.strokeRect(i - 5, j - 5, 10, 10); }
+    for (const e of this.sides(c)) { const [i, j] = S(e.at), [i2, j2] = S([e.at[0] + e.u[0], e.at[1] + e.u[1]]), a = Math.atan2(j2 - j, i2 - i); g.save(); g.translate(i, j); g.rotate(a); g.fillRect(-3, -8, 6, 16); g.strokeRect(-3, -8, 6, 16); g.restore(); }
     g.beginPath(); g.arc(...knob, 6, 0, 7); g.fill(); g.stroke();
     const show = (pts, on) => { // 揺らす線。大きい丸が根元
       g.strokeStyle = on ? '#c9a2ff' : '#c9a2ff88'; g.lineWidth = 2; line(pts); g.lineWidth = 1.5;

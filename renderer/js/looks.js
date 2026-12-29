@@ -9,7 +9,7 @@ import { scaleClip } from './clipanim.js';
 const TEXT = ['font', 'bold', 'italic', 'color', ...M.TEXT_DECO, 'bg', 'align', 'size', 'spacing', 'line', 'wrap'], ANIM = ['ain', 'aout', 'aloop'], SHAPE = ['fill', 'w', 'h'], TRIM = ['trimA', 'trimB', 'trimO', 'headA', 'headB', 'dash'], GRAIN = ['ptKind', 'ptN', 'ptSize', 'ptSpeed', 'ptWind', 'ptColor'], WAVE = ['wvKind', 'wvN', 'wvAmp', 'fill2'], DECO = ['dcKind', 'dcText', 'dcN', 'dcSize', 'dcSpeed', 'dcA', 'dcShape', 'dcBeat', 'dcStep'], FLIP = ['flBy', 'flBeat', 'flN', 'flSec', 'flOrder'], LINE = ['stroke', 'strokeW'], KEY = ['chroma', 'keyTol', 'keySoft'];
 const CROP = ['cropL', 'cropR', 'cropT', 'cropB', 'radius'];
 const ANY = ['endless', 'opacity', 'blend', 'mask', 'maskInv', 'maskPath', 'maskX', 'maskY', 'maskW', 'maskH', 'maskR', 'maskF', 'matte', 'matteInv', 'matteL', 'matteHide', 'matteInk', 'mblur', 'mb', 'cam', 'bright', 'contrast', 'sat', 'hue', 'temp', 'tint', 'shLift', 'hiLift', 'vib', 'fade', 'tone', 'lut', 'lutA', 'blur', 'glow', 'shadow', 'shadowColor', 'shadowD', 'shadowB', 'mosaic', ...PRESETS.fx.ids];
-export const PARTS = { look: ['見た目', [...TEXT, ...SHAPE, ...LINE, ...KEY, ...CROP, ...ANY, 'headA', 'headB', 'dash', ...GRAIN, ...WAVE, ...DECO, ...FLIP]], place: ['位置と大きさ', ['x', 'y', 'scale', 'rotation', 'anX', 'anY', 'flipH', 'flipV', ...PRESETS.solid.ids]], motion: ['動き・切り替え', ['wx', 'wy', 'wr', 'ws', 'wo', 'whz', 'ain', 'aout', 'aloop', 'cin', 'cout', 'cloop', 'sway', 'swA', 'swW', 'boil', 'blA', 'blF', 'blN', 'trimA', 'trimB', 'trimO', ...PRESETS.echo.ids, ...PRESETS.repeat.ids, 'rpMid', 'rpUp', ...PRESETS.sound.ids, 'auBand']] };
+export const PARTS = { look: ['見た目', [...TEXT, ...SHAPE, ...LINE, ...KEY, ...CROP, ...ANY, 'headA', 'headB', 'dash', ...GRAIN, ...WAVE, ...DECO, ...FLIP]], place: ['位置と大きさ', ['x', 'y', 'scale', 'rsX', 'rsY', 'rotation', 'anX', 'anY', 'flipH', 'flipV', ...PRESETS.solid.ids]], motion: ['動き・切り替え', ['wx', 'wy', 'wr', 'ws', 'wo', 'whz', 'ain', 'aout', 'aloop', 'cin', 'cout', 'cloop', 'sway', 'swA', 'swW', 'boil', 'blA', 'blF', 'blN', 'trimA', 'trimB', 'trimO', ...PRESETS.echo.ids, ...PRESETS.repeat.ids, 'rpMid', 'rpUp', ...PRESETS.sound.ids, 'auBand']] };
 const CAMERA = ['x', 'y', 'scale', 'rotation', 'shake', 'shakeHz', 'mblur', 'mb'];
 
 const ADJUST = ['opacity', 'mask', 'maskInv', 'maskPath', 'maskX', 'maskY', 'maskW', 'maskH', 'maskR', 'maskF', 'bright', 'contrast', 'sat', 'hue', 'temp', 'tint', 'shLift', 'hiLift', 'vib', 'fade', 'tone', 'lut', 'lutA', 'blur', 'glow', 'mosaic', ...PRESETS.fx.ids];
@@ -39,6 +39,7 @@ export function fits(id, kind) {
 const WIDE = ['x', 'wx', 'wrap', 'rpX'], TALL = ['rpY', 'rpC', 'auX', 'auY', 'y', 'wy', 'size', 'spacing', 'strokeW', 'st2W', 'st3W', 'w', 'h', 'blur', 'mosaic', 'shadowD', 'shadowB'];
 const REST = ['x', 'y', 'scale', 'rotation'];
 
+export const fitPx = (id, v, kx, ky) => (typeof v !== 'number' ? v : WIDE.includes(id) ? v * kx : TALL.includes(id) ? v * ky : v);
 export const canTake = (p, c) => !['audio', 'missing'].includes(M.kindOf(p, c));
 export function takeLook(p, c, parts, t = 0) {
   const kind = M.kindOf(p, c), v = {}, mid = Math.floor(c.dur / 2);
@@ -58,7 +59,7 @@ export function applyLook(p, c, look, parts = look.parts) {
   if (!canTake(p, c) || (kind === 'camera') !== (look.kind === 'camera')) return false;
   parts = parts.filter((k) => look.parts.includes(k));
   const kx = p.width / look.w, ky = p.height / look.h, k = p.fps / look.fps;
-  const size = (id, v) => (typeof v !== 'number' ? v : WIDE.includes(id) ? v * kx : TALL.includes(id) ? v * ky : v);
+  const size = (id, v) => fitPx(id, v, kx, ky);
   const rest = Object.fromEntries(REST.map((id) => [id, A.valueAt(c, id, Math.floor(c.dur / 2))]));
   for (const id of [...parts.flatMap((q) => PARTS[q][1]), ...(kind === 'camera' && parts.includes('look') ? ['shake', 'shakeHz'] : [])]) {
     if (!fits(id, kind) || !fits(id, look.kind)) continue;

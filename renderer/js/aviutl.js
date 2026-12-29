@@ -28,8 +28,8 @@ export function toAviutl(p, { project = true, linesOf = (c) => plainOf(c.text).s
     if (kind === 'shape' && !SHAPE[c.shape]) { L.add('線・手描き・矢印などの図形'); continue; }
     noteLost(L, c, ['フェード', 'ぼかし・モザイク', '光・影', '色の調整', '反転', '切り抜き・角の丸み']);
     if (c.glow || c.radius) L.add('光る・角の丸み');
-    const [read, fine] = baked(c, sizeOf), pts = pointsOf(c, ['x', 'y', 'scale', 'rotation', 'opacity', 'volume'], read, straight, fine), moves = pts.length > 2 || ['x', 'y', 'scale', 'rotation', 'opacity', 'volume'].some((id) => c.keys?.[id]?.length > 1);
-    const tr = (id, fmt, fn = (v) => v) => { const v = pts.map(([, q]) => fmt(fn(q[id]))); return moves && new Set(v).size > 1 ? `${v.join()},直線移動,0` : v[0]; };
+    const [read, fine] = baked(c, sizeOf), pts = pointsOf(c, ['x', 'y', 'scale', 'rsX', 'rsY', 'rotation', 'opacity', 'volume'], read, straight, fine), moves = pts.length > 2 || ['x', 'y', 'scale', 'rsX', 'rsY', 'rotation', 'opacity', 'volume'].some((id) => c.keys?.[id]?.length > 1);
+    const tr = (id, fmt, fn = (v) => v) => { const v = pts.map(([, q]) => fmt(fn(q[id], q))); return moves && new Set(v).size > 1 ? `${v.join()},直線移動,0` : v[0]; };
     const native = m?.width && kind !== 'voice' ? Math.min(p.width / m.width, p.height / m.height) : 1;
     let src;
     if (kind === 'video') src = [['effect.name', '動画ファイル'], ['再生位置', `${f3(c.in)},${f3(srcTime(p, c, c.dur))},再生範囲,0`], ['再生速度', f2((c.speed || 1) * 100)], ['ファイル', m.path], ['トラック', 0], ['ループ再生', 0], ['音声付き', m.hasAudio ? 1 : 0]];
@@ -43,7 +43,7 @@ export function toAviutl(p, { project = true, linesOf = (c) => plainOf(c.text).s
     const line = (kind === 'text' || kind === 'voice' || (kind === 'shape' && c.fill)) && v('strokeW') > 0, sh = (v('shadowD') || 0) / Math.SQRT2;
     if (c.bg && src[0][1] === 'テキスト') L.add('文字の背景');
     const draw = [['effect.name', kind === 'video' ? '映像再生' : '標準描画'], ['X', tr('x', f2)], ['Y', tr('y', f2)], ['Z', '0.00'], ['Group', 1], ['中心X', '0.00'], ['中心Y', '0.00'], ['中心Z', '0.00'], ['Group3', 1], ['X軸回転', '0.00'], ['Y軸回転', '0.00'], ['Z軸回転', tr('rotation', f2)], ['Group2', 1],
-      ['拡大率', tr('scale', f3, (x) => x * native)], ['縦横比', '0.000'], ['透明度', tr('opacity', f2, (x) => 100 - x)], ['合成モード', BLEND[c.blend] || '通常'], ...(kind === 'video' ? [['音量', tr('volume', f2)], ['左右', '0.00']] : [])];
+      ['拡大率', tr('scale', f3, (x, q) => (x * native * Math.max(q.rsX, q.rsY)) / 100)], ['縦横比', tr('rsX', f3, (x, q) => (x < q.rsY ? (1 - x / q.rsY) * 100 : (q.rsY / x - 1) * 100))], ['透明度', tr('opacity', f2, (x) => 100 - x)], ['合成モード', BLEND[c.blend] || '通常'], ...(kind === 'video' ? [['音量', tr('volume', f2)], ['左右', '0.00']] : [])];
     const crop = m?.width && kind !== 'voice' && ['cropT', 'cropB', 'cropL', 'cropR'].map((id, i) => (v(id) / 100) * (i < 2 ? m.height : m.width));
     const fadeIn = c.tin?.type === 'fade' ? c.tin.dur : 0, fadeOut = c.tout?.type === 'fade' ? c.tout.dur : 0;
     add(c, c.layer, moves ? pts.map(([t]) => t) : [0, c.dur - 1], src, draw,
@@ -124,7 +124,8 @@ export function fromAviutl(text) {
       if (k === '標準描画' || k === '映像再生') {
         move('x', e.X); move('y', e.Y); move('scale', e['拡大率']); move('rotation', e['Z軸回転']); move('opacity', e['透明度'], (v) => 100 - v); if (e['音量'] !== undefined) move('volume', e['音量'], (v) => Math.min(200, v));
         const b = e['合成モード']; if (b && b !== '通常') { const q = back(BLEND, b); if (q) o.set.blend = q; else L.add(`合成モード: ${b}`); }
-        if (['Z', 'X軸回転', 'Y軸回転', '縦横比'].some((q) => track(e[q]).v.some((v) => v))) L.add('Z 座標・立体の回転・縦横比');
+        if (['Z', 'X軸回転', 'Y軸回転'].some((q) => track(e[q]).v.some((v) => v))) L.add('Z 座標・立体の回転');
+        if (track(e['縦横比']).v.some((v) => v)) { move('rsX', e['縦横比'], (v) => Math.max(1, 100 - Math.max(0, v))); move('rsY', e['縦横比'], (v) => Math.max(1, 100 + Math.min(0, v))); } // ＋ は横、− は縦が縮む
       } else if (k === '音声再生') move('volume', e['音量'], (v) => Math.min(200, v));
       else if (k === 'ぼかし') move('blur', e['範囲'], (v) => v / 2);
       else if (k === 'モザイク') move('mosaic', e['サイズ'], (v) => Math.max(0, v - 1));

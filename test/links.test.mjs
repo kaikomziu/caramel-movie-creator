@@ -62,3 +62,13 @@ test('FCPXML: Resolve の書き方（clip の中の video・素材の時刻が 0
   assert.equal(r.items.length, 2); const [a, b] = r.items; assert.equal(a.file, 'C:\\動画.mp4'); near(a.in, 5); assert.equal(a.start, 30); assert.equal(a.layer, 1); near(b.in, 1); assert.equal(b.start, 60); assert.equal(b.layer, 0); near(b.set.volume, 50.1, 0.1); assert.deepEqual(r.lost, ['切り替え（1 個）']);
   assert.throws(() => fromFcpxml('<a><b></a>'), /壊れ/); assert.throws(() => fromFcpxml('<a/>'), /見つかりません/);
 });
+
+test('縦横で違う大きさも、書いて読むと同じ', () => {
+  for (const [rsX, rsY] of [[150, 100], [100, 250], [60, 90]]) {
+    const p = { ...M.newProject(), fps: 30 }; p.media.push(I); const c = M.addClip(p, I, 0, 0); Object.assign(c, { dur: 60, scale: 80, rsX, rsY }); A.setKey(c, 'x', 0, 0); A.setKey(c, 'x', 59, 100);
+    for (const r of [fromAviutl(toAviutl(p).text), fromFcpxml(toFcpxml(p).text)]) {
+      const q = back(r).clips[0]; assert.deepEqual(r.lost, []);
+      for (const t of [0, 30, 59]) for (const id of ['rsX', 'rsY']) near((A.valueAt(q, 'scale', t) * A.valueAt(q, id, t)) / 100, (80 * c[id]) / 100, 0.1, `${id} ${t}`);
+    }
+  }
+});
