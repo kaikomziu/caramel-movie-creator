@@ -421,11 +421,11 @@ function step(from, to) {
 // ---- 操作 ----
 // テキストと図形は、再生位置にあるものより手前に置く
 const freeTop = () => app.project.clips.filter((c) => c.start <= player.frame && M.endOf(c) > player.frame).reduce((m, c) => Math.max(m, c.layer + 1), 0);
-const addShape = (s) => { if (M.isLine({ shape: s })) return drawLine(s); const c = edit(() => M.addShape(app.project, s, player.frame, freeTop())); app.select([c.id]); };
+const addShape = (s) => { if (M.isLine({ shape: s })) return drawLine(s); const c = edit(() => keep.dress(app.project, M.addShape(app.project, s, player.frame, freeTop()))); app.select([c.id]); };
 const shapeMenu = () => openMenu(...under('#addBtn'), Object.entries(M.SHAPES).map(([k, t]) => [() => addShape(k), t, '']));
 // 線と手描きは、置いてすぐプレビューに引いてもらう
 function drawLine(shape, old) {
-  player.pause(); app.begin(); const c = old || M.addShape(app.project, shape, player.frame, freeTop());
+  player.pause(); app.begin(); const c = old || keep.dress(app.project, M.addShape(app.project, shape, player.frame, freeTop()));
   app.selection = [c.id]; handles.startInk(c.id); app.live(); say(c.shape === 'pen' ? 'プレビューの上をドラッグして、線を描いてください（Esc でやめる）' : 'プレビューの上を、始まりから終わりまでドラッグしてください（Shift でまっすぐ・Esc でやめる）');
 }
 const particleMenu = () => openMenu(...under('#addBtn'), Object.entries(PARTICLES).map(([k, v]) => [() => { const c = edit(() => M.addParticle(app.project, k, player.frame, freeTop())); app.select([c.id]); }, v.name, '']));
@@ -577,8 +577,9 @@ const ACT = {
     say(`${c.who} の全セリフにそろえました`);
   },
   addCamera: () => { const c = edit(() => M.addCamera(app.project, player.frame, freeTop())); app.select([c.id]); say('カメラを置きました。プレビューをドラッグで向き、ホイールでズーム。「動き」に専用のひな形があります'); },
+  plainText: () => { let n = 0; edit(() => { for (const c of selected()) if (keep.plain(app.project, c)) n++; }); say(n ? 'はじめの見た目に戻しました。次に置くテキストも、この見た目になります' : 'テキストを選んでから押してください', !n); },
   addText: () => {
-    const c = edit(() => M.addText(app.project, player.frame, freeTop()));
+    const c = edit(() => keep.dress(app.project, M.addText(app.project, player.frame, freeTop())));
     app.select([c.id]);
     requestAnimationFrame(() => document.querySelector('textarea[data-opt=text]')?.select());
   },

@@ -37,6 +37,7 @@ const SECTIONS = [
   ['セリフ', ['voice'], [['voice', 'voice', '話し手'], ['vnum', 'speed', '話す速さ', [0.5, 2, 0.05, 1]], ['vnum', 'pitch', '声の高さ', [-0.15, 0.15, 0.01, 0]], ['vnum', 'inton', '抑揚', [0, 2, 0.05, 1]], ['line', 'yomi', '読み', '空なら文字のとおりに読む'], ['checks', '', '', [['sub', '字幕を出す']]], ['button', 'sameLook', 'この見た目を、この話し手の全セリフに使う']]],
   ['テキスト', ['text', 'voice'], [['area', 'text', '文字'], ['ruby', 'ruby', 'ふりがな ルビ 読み'], ['font', 'font', 'フォント'], ['button', 'fonts', 'フォントを増やす...'], ['checks', '', '', [['bold', '太字'], ['italic', '斜体']]], 'size', ['color', 'color', '文字の色'], 'strokeW', ['color', 'stroke', '縁の色'], ['optcolor', 'bg', '背景の色', '#000000'], ['select', 'align', 'そろえ', { left: '左', center: '中央', right: '右' }], 'spacing', 'line', 'wrap', 'reveal', ['button', 'burst', '文字をばらす...']]],
   ['文字の飾り', ['text', 'voice'], [['preset', 'letter', 'ひな形'], ['optcolor', 'tg2', 'グラデーション', '#ff8a3c'], ['optcolor', 'tg3', '間の色', '#ffd24d'], 'tgA', 'st2W', ['color', 'st2', '2 本目の縁の色'], 'st3W', ['color', 'st3', '3 本目の縁の色', '#000000'], ['button', 'textFill', '文字の中に絵や動画を入れる...'], 'rubyS']],
+  ['テキストの見た目', ['text'], [['note', '', '次に置くテキストは、最後に変えた見た目になります'], ['button', 'plainText', 'はじめの見た目に戻す']]],
   ['文字のアニメ', ['text', 'voice'], [['tanim', 'ain', '出るとき'], ['tanim', 'aout', '消えるとき'], ['tanim', 'aloop', 'ずっと']]],
   ['図形', ['shape'], [['select', 'shape', '形', M.SHAPES], 'w', 'h', ['optcolor', 'fill', '塗りの色', '#d68534'], 'strokeW', ['color', 'stroke', '線の色'], 'radius']],
   ['立ち絵（PSD）', ['psd'], [['face']]],

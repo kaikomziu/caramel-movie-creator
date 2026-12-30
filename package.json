@@ -1,8 +1,8 @@
 {
   "name": "caramel-movie-creator",
   "productName": "CaramelMovieCreator",
-  "version": "0.19.1",
-  "updated": "2026-12-29 21:21",
+  "version": "0.19.2",
+  "updated": "2026-12-30 14:49",
   "description": "カット・キーフレーム・テキスト・読み上げ・切り替え・効果が使えるデスクトップ動画編集ソフト",
   "author": "かるわか",
   "private": true,

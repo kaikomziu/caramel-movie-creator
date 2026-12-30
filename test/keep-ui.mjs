@@ -16,6 +16,16 @@ await lab('keep', async (t) => {
   assert.equal(two.voice.speed, 1.5); assert.deepEqual([two.size, two.color, two.y, two.volume, two.ain.dur, two.ain.gap], [45, '#ffee00', 150, 70, 15, 3]); ok('声と字幕の見た目');
   const cap = await t.edit((p, A, M) => structuredClone(M.addCaptions(p, [{ start: 5, end: 6, text: '字幕' }], 3)[0])); assert.deepEqual([cap.color, cap.size], ['#00ffcc', 25]);
   await t.select(two.id); await t.act('duck'); assert.equal((await t.clip(two.id)).duck, 18); await t.act('undo'); ok('自動字幕・曲を下げる量');
+  // テキストと図形。場所・文字・動きは引き継がず、見た目だけ
+  const put = async (id) => { await t.act(id); await ev(() => document.activeElement.blur()); return ev(() => structuredClone(__cmc.app.project.clips.find((c) => __cmc.app.selection.includes(c.id)))); };
+  const a = await put('addText'); assert.deepEqual([a.size, a.color], [54, '#ffffff']);
+  await t.edit((p, A, M, app, id) => { Object.assign(p.clips.find((c) => c.id === id), { size: 80, color: '#12ab34', strokeW: 10, x: 99, text: 'だいめい', cin: { type: 'pop', dur: 10, amp: 100 } }); const s = M.addShape(p, 'star', 0, 6); s.id = 'star1'; }, a.id);
+  await t.edit((p) => { p.clips.find((c) => c.id === 'star1').fill = '#3344ff'; });
+  const b = await put('addText'); assert.deepEqual([b.size, b.color, b.strokeW, b.x ?? 0, b.text, b.cin ?? null], [80, '#12ab34', 10, 0, 'テキスト', null]);
+  await fresh({ width: 1920, height: 1080, fps: 60 }); const d = await put('addText'); assert.deepEqual([d.size, d.color, d.strokeW], [160, '#12ab34', 20]);
+  await w.click('[data-act=undo]').catch(() => t.act('undo')); await w.click('#addBtn'); await w.click('[data-act=addShape]'); await w.click('button:has-text("ハート")'); assert.equal((await t.project()).clips.at(-1).fill, '#3344ff');
+  const g = await put('addText'); await w.click('[data-group=all]'); await w.click('[data-run=plainText]'); assert.deepEqual([(await t.clip(g.id)).size, (await t.clip(g.id)).color], [108, '#ffffff']); assert.equal((await put('addText')).color, '#ffffff'); ok('テキストと図形');
+  await fresh({ width: 960, height: 540, fps: 30 }); two.id = (await say('ふたつめ')).id;
   // 元に戻すと、覚えた設定も戻る。前のプロジェクトを開いただけでは、いまの設定は変わらない
   const old = await t.project(); await t.edit((p, A, M, app, id) => { p.clips.find((c) => c.id === id).color = '#ff0000'; }, two.id); const color = () => ev((who) => JSON.parse(localStorage.getItem('keep'))[`v:${who}`].style.color, two.who); assert.equal(await color(), '#ff0000');
   await t.act('undo'); assert.equal(await color(), '#ffee00'); await t.act('redo'); assert.equal(await color(), '#ff0000');

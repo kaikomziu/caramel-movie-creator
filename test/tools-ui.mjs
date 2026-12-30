@@ -38,7 +38,7 @@ async function tools() {
   // お気に入り
   await w.evaluate(() => { const { app } = __cmc, t = app.project.clips.find((k) => k.type === 'text'); app.edit(() => { t.color = '#ffff00'; t.size = 77; t.glow = 40; }); app.select([t.id]); });
   await w.click('[data-tab=looks]'); await w.fill('#lookName', '黄色い字幕'); await w.click('#lookAdd'); await w.waitForSelector('.look'); await shot('looks');
-  await w.evaluate(() => { document.activeElement.blur(); __cmc.act('addText'); }); await count(5); await w.evaluate(() => document.activeElement.blur());
+  await w.evaluate(() => { document.activeElement.blur(); localStorage.removeItem('keep'); __cmc.act('addText'); }); await count(5); await w.evaluate(() => document.activeElement.blur());
   await w.click('.look button'); let n = (await clips()).at(-1); assert.deepEqual([n.color, n.size, n.glow, n.text], ['#ffff00', 77, 40, 'テキスト']); ok(await msg());
   await w.keyboard.press('Control+z'); n = (await clips()).at(-1); assert.notEqual(n.color, '#ffff00'); ok('お気に入りを元に戻す');
   await w.evaluate(() => { const { app } = __cmc; app.select([app.project.clips.find((k) => k.color === '#ffff00').id]); }); await w.keyboard.press('Control+Shift+C');
