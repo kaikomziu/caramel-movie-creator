@@ -11,6 +11,7 @@ const fonts = require('./src/fonts');
 const openwith = require('./src/openwith');
 const autosave = require('./src/autosave');
 const caption = require('./src/caption');
+const translate = require('./src/translate');
 const links = require('./src/links');
 const linkhub = require('./src/linkhub');
 
@@ -86,7 +87,7 @@ function buildMenu() {
       it('再生位置で分割', 'split', 'S'), it('左を切る', 'cutL', 'Q'), it('右を切る', 'cutR', 'W'), it('左を切って詰める', 'cutLR', 'Shift+Q'), it('右を切って詰める', 'cutRR', 'Shift+W'), sep,
       it('その場で止める（一時停止）...', 'freeze', 'F'), it('逆再生にする / 戻す', 'reverse'), it('素材を差し替える...', 'replace'), it('下のオブジェクトでクリッピング', 'clipDown', 'U'), it('動くものを追いかけさせる...', 'track'), it('親を選んで付ける（親子付け）...', 'rigPick', 'J'), sep,
       it('削除', 'del', 'Delete'), it('削除して詰める', 'delR', 'Shift+Delete'), it('すき間を詰める', 'gaps', 'G'), it('無音を切って詰める...', 'silence', 'M'), it('拍で切り分ける...', 'cutBeat', 'Shift+B'), it('文字をばらす...', 'burst'), it('髪揺れの線を引く', 'swayLine'), sep, it('見た目をコピー', 'copyLook', 'Ctrl+Shift+C'), it('見た目を貼り付け', 'pasteLook', 'Ctrl+Shift+V'), it('動きを貼り付け', 'pasteMotion'), sep, it('グループにまとめる', 'group', 'Ctrl+G'), it('グループを解く', 'ungroup', 'Ctrl+Shift+G')] },
-    { label: '追加', submenu: [it('テキスト', 'addText', 'T'), it('カメラ', 'addCamera', 'C'), it('調整レイヤー', 'addAdjust', 'A'), it('粒（紙吹雪・雪など）...', 'addParticle'), it('音の波形', 'addWave'), it('背景・飾り...', 'addDeco'), it('絵の切り替え...', 'addFlip'), it('コマ描き', 'drawCels', 'D'), it('セリフ', 'voice', 'V'), it('台本からセリフ...', 'script'), it('マイクで録音...', 'mic', 'R'), it('自動字幕...', 'caption'), it('字幕の表', 'subs', 'Ctrl+B'), sep, it('フォント...', 'fonts'), sep, it('キーフレーム', 'key', 'K')] },
+    { label: '追加', submenu: [it('テキスト', 'addText', 'T'), it('カメラ', 'addCamera', 'C'), it('調整レイヤー', 'addAdjust', 'A'), it('粒（紙吹雪・雪など）...', 'addParticle'), it('音の波形', 'addWave'), it('背景・飾り...', 'addDeco'), it('絵の切り替え...', 'addFlip'), it('コマ描き', 'drawCels', 'D'), it('セリフ', 'voice', 'V'), it('台本からセリフ...', 'script'), it('マイクで録音...', 'mic', 'R'), it('自動字幕...', 'caption'), it('字幕を翻訳...', 'trans'), it('字幕の表', 'subs', 'Ctrl+B'), sep, it('フォント...', 'fonts'), sep, it('キーフレーム', 'key', 'K')] },
     { label: '表示', submenu: [it('タイムラインを拡大', 'zoomIn', 'Ctrl+Plus'), it('タイムラインを縮小', 'zoomOut', 'Ctrl+-'), it('全体を表示', 'zoomFit', 'Ctrl+0'), it('吸い付き', 'snap', 'N'), it('ガイド線・方眼', 'guides', 'H'), it('ガイドの種類...', 'guideMenu'), sep, it('範囲の始まりをここに', 'rangeIn', 'I'), it('範囲の終わりをここに', 'rangeOut', 'O'), it('範囲を消す', 'rangeOff', 'Shift+I'), it('くり返し再生', 'loop', 'L'), sep, it('目印を付ける / 直す...', 'mark', 'P'), it('前の目印へ', 'prevMark', 'Shift+↑'), it('次の目印へ', 'nextMark', 'Shift+↓'), sep, it('左のパネル', 'foldL'), it('設定のパネル', 'foldR'), it('パネルの広さを元に戻す', 'resetPanels'), sep, { label: '全画面', role: 'togglefullscreen' }] },
     { label: '連携', submenu: [it('AviUtl2 へ書き出す...', 'toAviutl'), it('AviUtl2 から読み込む...', 'fromAviutl'), sep, it('DaVinci Resolve などへ書き出す（FCPXML）...', 'toFcpxml'), it('DaVinci Resolve などから読み込む（FCPXML）...', 'fromFcpxml'), sep, it('字幕を書き出す（SRT）...', 'toSrt'), it('字幕を読み込む（SRT）...', 'fromSrt'), sep,
       it('外部ソフトで編集...', 'apps'), it('フォルダーの見張り...', 'watch'), it('OBS と連携...', 'obs'), it('ゆっくりの声を使う...', 'yukkuri'), it('読み上げソフトを足す...', 'engines'), sep, it('AI から操作（MCP）...', 'ai')] },
@@ -242,6 +243,10 @@ handle('caption:models', () => caption.models());
 handle('caption:download', (id) => caption.download(id, (p) => tell(p)));
 handle('caption:run', (project, ids, opt) => { if (job) throw new Error('書き出しが終わってから試してください'); return caption.transcribe(project, ids, opt, (p) => tell(p)); });
 handle('caption:cancel', () => caption.cancel());
+handle('trans:state', () => translate.state());
+handle('trans:download', () => translate.download((p) => tell(p)));
+handle('trans:run', (texts, to) => { if (job) throw new Error('書き出しが終わってから試してください'); return translate.translate(texts, to, (p) => tell(p)); });
+handle('trans:cancel', () => translate.cancel());
 let told = 0;
 function tell(p) { const now = Date.now(); if (now - told > 100) { told = now; send('caption:progress', p); } }
 
@@ -374,6 +379,7 @@ else {
     made.prune(madeDir());
     autosave.init(path.join(app.getPath('userData'), 'autosave'));
     caption.init(path.join(app.getPath('userData'), 'whisper'));
+    translate.init(path.join(app.getPath('userData'), 'translate'));
     media.pruneLight(lightDir(), 8 * 2 ** 30);
     // 素材が書き換わったら、変換したものを捨てて URL も変える
     const renew = (id) => { const k = playable.get(id); if (k) playable.set(id, { orig: k.orig, file: k.orig, ver: (k.ver || 0) + 1 }); };
@@ -383,6 +389,6 @@ else {
     createWindow();
     if (settings.openWith !== 'off') openWith(true).catch((e) => console.error('「プログラムから開く」に登録できません', e));
   });
-  app.on('will-quit', () => { hub?.stop(); voice.stop(); media.stopLight(); caption.cancel(); });
+  app.on('will-quit', () => { hub?.stop(); voice.stop(); media.stopLight(); caption.cancel(); translate.cancel(); });
   app.on('window-all-closed', () => { job?.cancel(); app.quit(); });
 }

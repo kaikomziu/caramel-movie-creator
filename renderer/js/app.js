@@ -8,7 +8,7 @@ import { Props, propNames } from './props.js';
 import { Panels } from './panels.js';
 import { Palette, COMMANDS } from './palette.js';
 import { Handles } from './handles.js';
-import { settingsDialog, exportDialog, helpDialog, aboutDialog, scriptDialog, restoreDialog, silenceDialog, captionDialog } from './dialogs.js';
+import { settingsDialog, exportDialog, helpDialog, aboutDialog, scriptDialog, restoreDialog, silenceDialog, captionDialog, transDialog } from './dialogs.js';
 import { Voice } from './voice.js';
 import { soundTargets, findSilence, cutTime } from './silence.js';
 import { PARTS, takeLook, applyLook, canTake, fits } from './looks.js';
@@ -36,6 +36,7 @@ import { initArrange } from './arrange.js';
 import { initGuides } from './guides.js';
 import { spoken, listen, ducks } from './duck.js';
 import * as keep from './keep.js';
+import * as T9 from './trans.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
@@ -615,6 +616,18 @@ const ACT = {
       app.select(made.map((c) => c.id)); player.seek(made[0].start);
       say(`字幕を ${made.length} 個入れました。全部選んであるので、右の設定で見た目をまとめて変えられます`);
     } }).catch((e) => say(e.message, true));
+  },
+  trans: () => {
+    const p = app.project, t = T9.targets(p, app.selection), ids = t.map((c) => c.id);
+    if (!t.length) return say('翻訳する字幕がありません。先に字幕やセリフを入れてください', true);
+    player.pause(); const live = () => ids.map((id) => app.project.clips.find((c) => c.id === id)).filter(Boolean);
+    transDialog({ count: t.length, picked: t.some((c) => app.selection.includes(c.id)), langs: T9.LANGS,
+      back: p.clips.some((c) => (c.src !== undefined && ids.includes(c.id)) || (c.tr && ids.includes(c.of))) && (() => { const n = edit(() => T9.restore(app.project, live())); app.select([]); say(`${n} 個を元の文に戻しました`); }),
+      run: async ({ to, both }) => {
+        const texts = await cmc.call('trans:run', t.map(T9.wordsOf), to); if (app.project !== p) return;
+        const made = edit(() => T9.put(app.project, live(), texts, to, both, (c) => boxOf(app.project, c, Math.floor(c.dur / 2)).h));
+        app.select(made.map((c) => c.id)); player.seek(made[0].start); say(`${T9.LANGS[to]}の字幕を ${made.length} 個入れました。全部選んであるので、右の設定で見た目をまとめて変えられます`);
+      } }).catch((e) => say(e.message, true));
   },
   copyLook: () => {
     const c = selected()[0];

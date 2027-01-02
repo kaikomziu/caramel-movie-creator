@@ -1,6 +1,7 @@
 // 字幕の表: 字幕・セリフ・テキストを表で並べて、文字と時刻をまとめて直す
 import * as M from './model.js';
 import { plainOf } from './ruby.js';
+import { LANGS } from './trans.js';
 
 // ---- 計算（画面には触らない）
 export const listOf = (p, all) => p.clips.filter((c) => (c.type === 'voice' && c.sub !== false) || (c.type === 'text' && (all || c.cap))).sort((a, b) => a.start - b.start || a.layer - b.layer);
@@ -66,7 +67,7 @@ export function initSubs({ app, say, edit, player, box }) {
       if (e.shiftKey && last && l.includes(last)) { e.preventDefault(); const [x, y] = [l.indexOf(last), l.indexOf(id)].sort((m, n) => m - n); return app.select(l.slice(x, y + 1)); } last = id;
       if (e.ctrlKey) { e.preventDefault(); return app.select(app.selection.includes(id) ? app.selection.filter((q) => q !== id) : [...app.selection, id]); } go(k);
     };
-    const fill = () => { const k = c(); if (!k) return; const f = p().fps, on = document.activeElement; if (on !== a) a.value = clock(k.start, f); if (on !== b) b.value = clock(M.endOf(k), f); if ((on !== words || !app.pending) && words.value !== k.text) { words.value = k.text || ''; tall(); } who.textContent = k.type === 'voice' ? k.who || 'セリフ' : k.cap ? '' : 'テキスト'; cut.hidden = join.hidden = k.type === 'voice'; };
+    const fill = () => { const k = c(); if (!k) return; const f = p().fps, on = document.activeElement; if (on !== a) a.value = clock(k.start, f); if (on !== b) b.value = clock(M.endOf(k), f); if ((on !== words || !app.pending) && words.value !== k.text) { words.value = k.text || ''; tall(); } who.textContent = k.type === 'voice' ? k.who || 'セリフ' : k.tr ? LANGS[k.tr] || '翻訳' : k.cap ? '' : 'テキスト'; cut.hidden = join.hidden = k.type === 'voice'; };
     return { r, no, words, fill };
   }
   let lit = null;

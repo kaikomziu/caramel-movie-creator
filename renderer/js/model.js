@@ -75,7 +75,7 @@ export function setVoice(p, c, media) {
 // 自動字幕。1 つのレイヤーにまとめて並べる。前の自動字幕があれば、その見た目を使う
 export const CAPTION_STYLE = VOICE_STYLE.filter((k) => !['volume', 'sub'].includes(k));
 export function addCaptions(p, segs, above = 0) {
-  const old = p.clips.find((c) => c.cap) || kept(p, 'cap'), list = [];
+  const old = p.clips.find((c) => c.cap && !c.tr) || kept(p, 'cap'), list = [];
   let last = 0;
   for (const s of segs) {
     const start = Math.max(last, Math.round(s.start * p.fps)), end = Math.round(s.end * p.fps);

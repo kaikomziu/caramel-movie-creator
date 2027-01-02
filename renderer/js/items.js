@@ -28,6 +28,7 @@ export function placeItems(p, items, found, at = 0) {
     p.clips = p.clips.filter((k) => k !== c);
     Object.assign(c, structuredClone(o.set || {}));
     if (m && m.kind !== 'image') { c.in = Math.max(0, o.in || 0); if (o.speed && o.speed !== 1) c.speed = o.speed; }
+    if (o.kind === 'audio' && m.kind === 'video') c.opacity = 0; // 音だけに使っている動画。映像は見せない
     if (Object.keys(o.keys || {}).length) c.keys = structuredClone(o.keys);
     if (o.native && m?.width) { // 元の大きさを 100% とする拡大率 → 画面に収めた大きさを 100% とする拡大率
       const k = 1 / Math.min(p.width / m.width, p.height / m.height); c.scale *= k;

@@ -68,7 +68,14 @@ const back = (map, v) => Object.keys(map).find((k) => map[k] === v);
 function track(s) {
   const a = String(s ?? '').split(','), v = [];
   while (a.length && a[0] !== '' && Number.isFinite(Number(a[0]))) v.push(Number(a.shift()));
-  return { v, mode: a[0] || '' };
+  return { v, mode: a[0] || '', curve: curveOf(a) };
+}
+// 「直線移動(時間制御),0|x1,y1,x2,y2」のカーブ。前の 2 つは始点から、後ろの 2 つは終点から戻る向きの取っ手とみなす。点を足したカーブは読まない
+function curveOf(a) {
+  if (!/時間制御/.test(a[0] || '')) return null;
+  const q = a.slice(1).join().split('|')[1]?.split(',').map(Number);
+  if (q?.length !== 4 || !q.every(Number.isFinite)) return null;
+  const x = (n) => Math.min(1, Math.max(0, n)); return [x(q[0]), q[1], x(1 - q[2]), 1 - q[3]];
 }
 const easeOf = (mode) => (/瞬間/.test(mode) ? 'hold' : /加減速|補間|時間制御/.test(mode) ? EASES.smooth[1] : EASES.linear[1]);
 export function fromAviutl(text) {
@@ -113,11 +120,11 @@ export function fromAviutl(text) {
     }
     const ts = fr.map((f) => f - start);
     const move = (id, s, fn = (v) => v) => { // 中間点ごとの値 → キーフレーム
-      const { v, mode } = track(s); if (!v.length) return;
+      const { v, mode, curve } = track(s); if (!v.length) return;
       if (/ランダム|反復|移動量|回転\)/.test(mode)) L.add(`移動方法: ${mode}`);
       if (v.length < 2 || new Set(v).size < 2) { o.set[id] = fn(v[0]); return; }
       const at = v.length === ts.length ? ts : [ts[0], ts.at(-1)];
-      o.keys[id] = at.map((t, i) => ({ t, v: fn(v[Math.min(i, v.length - 1)]), e: easeOf(mode) })); o.set[id] = fn(v[0]);
+      o.keys[id] = at.map((t, i) => ({ t, v: fn(v[Math.min(i, v.length - 1)]), e: (v.length === 2 && curve) || easeOf(mode) })); o.set[id] = fn(v[0]);
     };
     for (const e of fx.slice(1)) {
       const k = e['effect.name'];
@@ -133,6 +140,10 @@ export function fromAviutl(text) {
       else if (k === '縁取り' && (kind === 'text' || kind === 'shape')) Object.assign(o.set, { stroke: `#${e['縁色'] || '000000'}`, strokeW: n(e['サイズ'], 3) });
       else if (k === '色調補正') { move('bright', e['明るさ']); move('contrast', e['コントラスト']); move('hue', e['色相']); move('sat', e['彩度']); }
       else if (k === 'ドロップシャドウ') Object.assign(o.set, { shadow: n(e['濃さ'], 40), shadowD: Math.min(200, Math.hypot(n(e.X, 0), n(e.Y, 0))), shadowB: Math.min(100, n(e['拡散'], 10)), shadowColor: `#${e['影色'] || '000000'}` });
+      else if (k === '震える') { // 自動のゆれにする。間隔（コマ）ごとに向きが変わる速さ
+        move('wx', e['振幅']); move('wy', e['振幅']); move('wr', e['角度']);
+        const f = Number(sc.info['video.rate']) / (Number(sc.info['video.scale']) || 1) || 30; o.set.whz = Math.min(30, Math.max(0.1, f / Math.max(1, n(e['間隔'], 1)) / 2));
+      }
       else if (k === 'フェード') { const f = Number(sc.info['video.rate']) / (Number(sc.info['video.scale']) || 1) || 30, a = Math.round(n(e['イン'], 0) * f), b = Math.round(n(e['アウト'], 0) * f); if (a) o.set.tin = { type: 'fade', dur: a }; if (b) o.set.tout = { type: 'fade', dur: b }; }
       else if (k === 'クリッピング' && (kind === 'video' || kind === 'image')) o.crop = ['左', '上', '右', '下'].map((q) => n(e[q], 0));
       else if (k) L.add(k);

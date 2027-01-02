@@ -15,7 +15,7 @@ function samples(p) {
   const out = new Map(), last = new Map();
   for (const c of p.clips) if (c.type === 'voice' && c.who && !(last.get(c.who)?.start > c.start)) last.set(c.who, c);
   for (const [who, c] of last) out.set(`v:${who}`, { style: pickOf(c, M.VOICE_STYLE), voice: Object.fromEntries(Object.entries(PARAMS).map(([k, d]) => [k, c.voice?.[k] ?? d])) });
-  const cap = p.clips.find((c) => c.cap); if (cap) out.set('cap', { style: pickOf(cap, M.CAPTION_STYLE) });
+  const cap = p.clips.find((c) => c.cap && !c.tr); if (cap) out.set('cap', { style: pickOf(cap, M.CAPTION_STYLE) });
   const d = p.clips.find((c) => c.duck > 0); if (d) out.set('duck', { db: d.duck });
   return out;
 }

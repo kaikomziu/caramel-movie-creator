@@ -49,9 +49,16 @@ test('AviUtl2: 移せないものを伝える・緩急は点を細かく打つ',
   const o = fromAviutl(r.text).items.find((k) => k.kind === 'image'), c = { keys: o.keys }; for (let t = 0; t <= 60; t += 5) near(A.valueAt(i, 'x', t), A.valueAt(c, 'x', t), 8, `${t}`);
 });
 test('AviUtl2: 本物のファイルの形・知らないものは名前を返す', () => {
-  const r = fromAviutl(['[project]', 'version=2004700', 'display.scene=0', '[scene.0]', 'scene=0', 'video.width=1280', 'video.height=720', 'video.rate=30000', 'video.scale=1001', '[0]', 'layer=1', 'focus=1', 'frame=0,49,99', '[0.0]', 'effect.name=画像ファイル', 'ファイル=C:\\a.png', '表示番号=0,0,再生範囲,0', '[0.1]', 'effect.name=標準描画', 'X=0.00,100.00,50.00,直線移動,0', 'Y=0.00', '拡大率=30.000', '透明度=0.00', '合成モード=通常', '[0.2]', 'effect.name=震える', '[1]', 'layer=2', 'frame=0,9', '[1.0]', 'effect.name=グループ制御'].join('\r\n'));
-  near(r.size.fps, 29.97, 0.001); assert.equal(fitFps(r.size.fps, r.items), 30); assert.equal(r.items.length, 1); assert.deepEqual(r.items[0].keys.x.map((k) => [k.t, k.v]), [[0, 0], [49, 100], [99, 50]]); assert.equal(r.items[0].dur, 100); assert.deepEqual(r.lost, ['震える（1 個）', 'グループ制御（1 個）']);
+  const r = fromAviutl(['[project]', 'version=2004700', 'display.scene=0', '[scene.0]', 'scene=0', 'video.width=1280', 'video.height=720', 'video.rate=30000', 'video.scale=1001', '[0]', 'layer=1', 'focus=1', 'frame=0,49,99', '[0.0]', 'effect.name=画像ファイル', 'ファイル=C:\\a.png', '表示番号=0,0,再生範囲,0', '[0.1]', 'effect.name=標準描画', 'X=0.00,100.00,50.00,直線移動,0', 'Y=0.00', '拡大率=30.000', '透明度=0.00', '合成モード=通常', '[0.2]', 'effect.name=知らない効果', '[1]', 'layer=2', 'frame=0,9', '[1.0]', 'effect.name=グループ制御'].join('\r\n'));
+  near(r.size.fps, 29.97, 0.001); assert.equal(fitFps(r.size.fps, r.items), 30); assert.equal(r.items.length, 1); assert.deepEqual(r.items[0].keys.x.map((k) => [k.t, k.v]), [[0, 0], [49, 100], [99, 50]]); assert.equal(r.items[0].dur, 100); assert.deepEqual(r.lost, ['知らない効果（1 個）', 'グループ制御（1 個）']);
   assert.throws(() => fromAviutl('なにか'), /AviUtl2/);
+});
+test('AviUtl2: 震える・時間制御のカーブ・音だけに使う動画', () => {
+  const r = fromAviutl(['[project]', 'display.scene=0', '[scene.0]', 'scene=0', 'video.width=1280', 'video.height=720', 'video.rate=120', 'video.scale=1', '[0]', 'layer=1', 'frame=0,99', '[0.0]', 'effect.name=テキスト', 'テキスト=あ', '[0.1]', 'effect.name=標準描画', 'X=0.00,50.00,100.00,直線移動(時間制御),0|0,1,0,0', '透明度=0.00,100.00,直線移動(時間制御),0|0.25,1,0.4,0', '[0.2]', 'effect.name=震える', '振幅=1.0,2.0,直線移動,0', '角度=0.0', '間隔=6.0', '[1]', 'layer=0', 'frame=0,99', '[1.0]', 'effect.name=音声ファイル', `ファイル=${V.path}`, '再生位置=1.000,2.000,再生範囲,0', '[1.1]', 'effect.name=音声再生', '音量=100.00', '[2]', 'layer=3', 'frame=0,99', '[2.0]', 'effect.name=動画ファイル', `ファイル=${V.path}`, '[2.1]', 'effect.name=映像再生'].join('\r\n'));
+  assert.deepEqual(r.lost, []); const o = r.items[0], e = A.EASES.smooth[1];
+  assert.deepEqual(o.keys.wx.map((k) => [k.t, k.v]), [[0, 1], [99, 2]]); assert.deepEqual(o.keys.wy, o.keys.wx); assert.equal(o.set.wr, 0); assert.equal(o.set.whz, 10);
+  assert.deepEqual(o.keys.opacity[0].e, [0.25, 1, 0.6, 1]); assert.deepEqual(o.keys.x[0].e, e); // 中間点があるときは、なめらかな緩急
+  const c = back(r).clips, at = (l) => c.find((k) => k.layer === l); assert.equal(at(0).opacity, 0); assert.equal(at(0).volume, 100); assert.equal(at(3).opacity, 100);
 });
 test('FCPXML: 書いて読むと同じ', () => { const p = sample(), r = toFcpxml(p, '作品 <1>'); parseXml(r.text); const q = fromFcpxml(r.text); assert.deepEqual(q.lost, []); assert.ok(q.items.some((o) => o.file === V.path) && q.items.some((o) => o.file === I.path)); same(p, back(q)); });
 test('FCPXML: 本線が速さを変えていても、つないだものの時刻がずれない・本線の始まりの空きと終わり', () => {

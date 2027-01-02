@@ -13,6 +13,7 @@ Electron + FFmpeg。画面のライブラリは使っていない。
 | `src/openwith.js` | 「プログラムから開く」。引数からファイルを取り出す・Windows の一覧への登録（HKCU だけ） |
 | `src/autosave.js` | 自動保存の読み書き |
 | `src/caption.js` | 自動字幕。認識データのダウンロードと、ffmpeg の whisper での文字起こし |
+| `src/translate.js` | 字幕の翻訳。プログラムとデータのダウンロードと、llama.cpp のサーバーへの問い合わせ |
 | `src/aques.js` | ゆっくりの声。本人が入れた AquesTalkPlayer を引数（`/P /T /W`）で呼ぶ。声の本体は再配布禁止なので入れない。速さと高さは ffmpeg で変える |
 | `src/voice.js` | 読み上げ。VOICEVOX 互換のエンジンは `ENGINES` に 1 行足す |
 | `src/linkhub.js` | 連携のメイン側の窓口（呼び出しの登録と設定の保存）。中身は下の 3 つ |
@@ -39,6 +40,7 @@ Electron + FFmpeg。画面のライブラリは使っていない。
 | `renderer/js/grade.js`, `tonebox.js` | 色の仕上げの値（トーンカーブ・LUT・ひな形 `GRADE_LIST`）。描くのは `gl.js` の `tint` / 設定欄のトーンカーブ |
 | `renderer/js/ruby.js` | ふりがな（`{漢字\|かんじ}`）の読み取りと並べ方 |
 | `renderer/js/subs.js` | 字幕の表。計算と画面 |
+| `renderer/js/trans.js` | 翻訳した字幕をタイムラインに入れる計算 |
 | `renderer/js/cels.js`, `celedit.js` | コマ描き。線のデータと描画 / プレビューの上に描く画面 |
 | `renderer/js/shapes.js` | 図形のふちの一部だけを描く処理と、音の波形の絵（`WAVES`） |
 | `renderer/js/sound.js` | 音の強さを時刻から引く。聞く高さは `HEARS` |
@@ -49,7 +51,7 @@ Electron + FFmpeg。画面のライブラリは使っていない。
 | `renderer/js/looks.js` | お気に入り。見た目・位置・動きを取り出して付ける計算。項目を足したら `PARTS` と `fits` にも足す |
 | `renderer/js/links.js` | 「連携」メニューの画面 |
 | `renderer/js/ai.js` | AI の道具。`TOOLS` に足せば増やせる |
-| `renderer/js/srt.js`, `aviutl.js`, `fcpxml.js` | 相手の形式と CMC の間の変換（画面に触らない） |
+| `renderer/js/srt.js`, `aviutl.js`, `fcpxml.js` | 相手の形式と CMC の間の変換（画面に触らない）。AviUtl2 の「震える」は自動のゆれ（`wx`・`wy`・`wr`・`whz`）にする。音だけに使う動画は、`items.js` が不透明度 0 で置く |
 | `renderer/js/items.js` | 読み込んだものをタイムラインに置く計算と、移せないものの記録 |
 | `renderer/js/psd.js` | PSD の読み取り、レイヤーの切り替え、口と目の自動選び |
 | `renderer/js/puppet.js` | 立ち絵の、その時刻の絵（口パク・まばたき） |
@@ -154,6 +156,14 @@ Electron + FFmpeg。画面のライブラリは使っていない。
 - whisper は 1 回に 30 秒ぶんを見て、時間は中身の長さによらずほぼ同じ。声のある区間だけを 30 秒ずつに詰めて渡し（`plan`）、時刻は元に戻す（`parse`）。whisper の時刻は 0.5 秒ほどずれたり、2 文を 1 つにまとめたりするので、波形の声の出だしと間に合わせて直す（`align`）。無音を渡すと遅いうえに、言っていない文（「ご視聴ありがとうございました」など）が出る。
 - 字幕は `cap: true` の付いたふつうのテキスト。作り直すときは、前の見た目を引き継ぐ。
 - 認識データは `whisper/` に置く。版とハッシュは `MODELS` に書いて固定する。
+
+## 字幕の翻訳
+
+- llama.cpp の `llama-server` を、翻訳の間だけ 127.0.0.1 の空いているポートで動かす。合言葉（API キー）を毎回作って付け、終わったら止める。はじめは CPU で動かし、遅いときか行が多いときだけ GPU（Vulkan）も試して速いほうを使う。編集中は GPU のメモリが埋まっていて、CPU の数分の 1 の速さになることがあるため（RTX 3050 6GB で確認）。
+- 1 行ずつ、会話の続きとして訳す。まとめて JSON で答えさせると、2 行にまたがる文で訳が 1 行ずつずれた。前の行は会話に残るので、つながりもわかる。
+- 両方出すときの訳は、`cap: true`・`tr`（言葉）・`of`（元のクリップの id）の付いたテキスト。翻訳だけのときは、テキストは文字を入れ替えて元の文を `src` に残し、セリフは `sub: false` にして訳を別に置く。
+- 自動字幕の見た目のお手本（`addCaptions`・`keep.js`）と、SRT の「元の字幕」には、`tr` の付いたものを使わない。
+- プログラムとデータは `translate/` に置く。版とハッシュは `ENGINE`・`MODEL` に書いて固定する。
 
 ## プログラムから開く
 

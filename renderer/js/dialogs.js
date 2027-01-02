@@ -192,4 +192,29 @@ export async function captionDialog({ secs, old, run }) {
     if (fin) dlg.close();
   };
 }
+// 字幕の翻訳
+export async function transDialog({ count, picked, langs, back, run }) {
+  const st = await cmc.call('trans:state'), o = { to: 'en', both: true, ...JSON.parse(localStorage.getItem('trans') || '{}') };
+  show(`<h2>字幕を翻訳</h2><div class="body" id="form"><p style="margin-top:0">${picked ? '選んだ' : ''}字幕 ${count} 個を訳します。PC の中だけで訳すので、字幕の文は外に送りません。</p>
+    <label class="field"><span>訳す言葉</span><select id="to">${Object.entries(langs).map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select></label>
+    <label class="field"><span>出し方</span><select id="bo"><option value="1">元の字幕と翻訳の両方</option><option value="">翻訳だけ</option></select></label>
+    <p class="note">${st.ready ? '' : `はじめに、翻訳のプログラム（llama.cpp・MIT ライセンス、GitHub から）と翻訳データ（Qwen3.5-4B・Apache 2.0 ライセンス、Hugging Face から）を、合わせて ${(st.size / 1e9).toFixed(1)} GB ダウンロードします。1 回だけで、次からはネットなしで使えます。<br>`}機械の翻訳なので、まちがうことがあります。訳は「字幕の表」（Ctrl+B）で直せます。</p></div>
+    <div class="body" id="prog" hidden><div id="ptxt" role="status"></div><progress id="bar" max="1" value="0"></progress></div><div class="body err" id="er" hidden></div>
+    <div class="btns">${back ? '<button id="bk">元の文に戻す</button>' : ''}<button id="no">閉じる</button><button class="primary" id="go">${st.ready ? '翻訳する' : 'ダウンロードして翻訳'}</button></div>`);
+  $('#to').value = langs[o.to] ? o.to : 'en'; $('#bo').value = o.both ? '1' : '';
+  let busy = false; $('#no').onclick = () => { if (busy) { $('#no').disabled = true; cmc.call('trans:cancel'); } else dlg.close(); };
+  if (back) $('#bk').onclick = () => { dlg.close(); back(); };
+  $('#go').onclick = async () => {
+    const to = $('#to').value, both = !!$('#bo').value; localStorage.setItem('trans', JSON.stringify({ to, both }));
+    const wait = (on) => { busy = locked = on; $('#form').hidden = on; $('#prog').hidden = !on; $('#go').hidden = on; if (back) $('#bk').hidden = on; $('#no').disabled = false; $('#no').textContent = on ? '中止' : '閉じる'; };
+    wait(true); $('#er').hidden = true; $('#bar').value = 0; $('#ptxt').textContent = '準備しています';
+    hear = (s) => { $('#bar').value = s.ratio; $('#ptxt').textContent = `${s.phase === 'download' ? '翻訳データをダウンロードしています' : '訳しています'} ${Math.floor(s.ratio * 100)}%`; };
+    let fin = false;
+    try {
+      if (!st.ready) { await cmc.call('trans:download'); st.ready = true; $('#go').textContent = '翻訳する'; $('#bar').value = 0; $('#ptxt').textContent = '準備しています'; }
+      await run({ to, both }); fin = true;
+    } catch (e) { $('#er').hidden = false; $('#er').textContent = e.message === 'canceled' ? '中止しました' : e.message; } finally { hear = () => {}; wait(false); }
+    if (fin) dlg.close();
+  };
+}
 const timeText = (s) => (s >= 60 ? `${Math.floor(s / 60)} 分 ${Math.round(s % 60)} 秒` : `${Math.round(s)} 秒`);

@@ -1,6 +1,7 @@
 // 「連携」メニューの画面。計算は srt.js・aviutl.js・fcpxml.js・items.js、外とのやりとりは src/linkhub.js
 import * as M from './model.js';
-import { toSrt, fromSrt, subsOf } from './srt.js';
+import { toSrt, fromSrt, subsOf, langsOf } from './srt.js';
+import { LANGS } from './trans.js';
 import { toAviutl, fromAviutl } from './aviutl.js';
 import { toFcpxml, fromFcpxml } from './fcpxml.js';
 import { placeItems, fitFps } from './items.js';
@@ -17,6 +18,12 @@ const kindOfFile = (f) => (/\.(srt|vtt)$/i.test(f) ? 'srt' : /\.(aup2|object)$/i
 // 移せなかったものの一覧
 function lostList(title, list) { const d = el('div'); d.append(el('b', '', title)); const u = el('ul', 'lost'); u.append(...list.map((t) => el('li', '', t))); d.append(u); return d; }
 
+// 翻訳があるときに、書き出す字幕を選ぶ
+const pickLang = (l) => new Promise((done) => {
+  show('<h2>字幕を書き出す</h2><div class="body"><label class="field"><span>書き出す字幕</span><select id="lg"></select></label></div><div class="btns"><button data-close>やめる</button><button class="primary" id="ok">次へ</button></div>');
+  $('#lg').append(...l.map((k) => new Option(k ? LANGS[k] || k : '元の字幕', k))); let got = null; $('#ok').onclick = () => { got = $('#lg').value; dlg.close(); }; dlg.addEventListener('close', () => done(got), { once: true });
+});
+
 // h: { app, say, edit, importFiles, replaceProject, okToDiscard, nameOf, layout, fit, renewMedia, selected, settle, canvas, undo, busy }
 export function initLinks(h) {
   const { app, say } = h; let apps = [], obs = { state: 'off' };
@@ -24,9 +31,11 @@ export function initLinks(h) {
   // ---- 書き出し
   async function exportTo(kind) {
     app.pause(); const p = app.project;
-    if (kind === 'srt' ? !subsOf(p).length : !p.clips.length) return say(kind === 'srt' ? '書き出す字幕がありません' : 'タイムラインに何もありません', true);
-    const file = await cmc.call('link:where', kind, h.nameOf()); if (!file) return;
-    const r = kind === 'srt' ? { text: toSrt(p), lost: [], count: subsOf(p).length } : kind === 'aviutl' ? toAviutl(p, { project: /\.aup2$/i.test(file), linesOf, sizeOf: (c, t) => sizeOf(p, c, t) }) : toFcpxml(p, h.nameOf(), (c, t) => sizeOf(p, c, t));
+    const some = kind === 'srt' ? langsOf(p) : [], can = subsOf(p).length ? ['', ...some] : some;
+    if (kind === 'srt' ? !can.length : !p.clips.length) return say(kind === 'srt' ? '書き出す字幕がありません' : 'タイムラインに何もありません', true);
+    const lang = can.length > 1 ? await pickLang(can) : can[0] || ''; if (lang === null) return;
+    const file = await cmc.call('link:where', kind, h.nameOf() + (lang && `.${lang}`)); if (!file) return;
+    const r = kind === 'srt' ? { text: toSrt(p, lang), lost: [] } : kind === 'aviutl' ? toAviutl(p, { project: /\.aup2$/i.test(file), linesOf, sizeOf: (c, t) => sizeOf(p, c, t) }) : toFcpxml(p, h.nameOf(), (c, t) => sizeOf(p, c, t));
     await cmc.call('link:write', file, r.text); say(`${base(file)} に書き出しました`);
     if (kind === 'srt') return;
     show(`<h2>${NAMES[kind]} に書き出しました</h2><div class="body"><p id="tx" style="margin-top:0"></p><div id="ls"></div></div><div class="btns"><button id="rv">フォルダを開く</button><button class="primary" data-close>閉じる</button></div>`);
