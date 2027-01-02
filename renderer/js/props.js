@@ -5,7 +5,7 @@ import * as A from './anim.js';
 import { BLENDS, centerOf } from './compositor.js';
 import { SPOTS, hasAnchor, setAnchor, hold } from './anchor.js';
 import { detach } from './rig.js';
-import { putRuby } from './ruby.js';
+import { putRuby, putFont, fontAt } from './ruby.js';
 import { ToneBox } from './tonebox.js';
 import { openFontPick } from './fontpick.js';
 import * as T from './textanim.js';
@@ -35,7 +35,7 @@ const HEAR = [['select', 'auBand', '聞く音', names(HEARS)], ['aulayer', 'auLa
 // [見出し, 対象の種類, 行]。文字列はキーフレームを打てる項目、配列は [種類, 項目, 名前, 選択肢]
 const SECTIONS = [
   ['セリフ', ['voice'], [['voice', 'voice', '話し手'], ['vnum', 'speed', '話す速さ', [0.5, 2, 0.05, 1]], ['vnum', 'pitch', '声の高さ', [-0.15, 0.15, 0.01, 0]], ['vnum', 'inton', '抑揚', [0, 2, 0.05, 1]], ['line', 'yomi', '読み', '空なら文字のとおりに読む'], ['checks', '', '', [['sub', '字幕を出す']]], ['button', 'sameLook', 'この見た目を、この話し手の全セリフに使う']]],
-  ['テキスト', ['text', 'voice'], [['area', 'text', '文字'], ['ruby', 'ruby', 'ふりがな ルビ 読み'], ['font', 'font', 'フォント'], ['button', 'fonts', 'フォントを増やす...'], ['checks', '', '', [['bold', '太字'], ['italic', '斜体']]], 'size', ['color', 'color', '文字の色'], 'strokeW', ['color', 'stroke', '縁の色'], ['optcolor', 'bg', '背景の色', '#000000'], ['select', 'align', 'そろえ', { left: '左', center: '中央', right: '右' }], 'spacing', 'line', 'wrap', 'reveal', ['button', 'burst', '文字をばらす...']]],
+  ['テキスト', ['text', 'voice'], [['area', 'text', '文字'], ['ruby', 'ruby', 'ふりがな ルビ 読み'], ['font', 'font', 'フォント'], ['partfont', 'partfont', '一部のフォント 途中 変える'], ['button', 'fonts', 'フォントを増やす...'], ['checks', '', '', [['bold', '太字'], ['italic', '斜体']]], 'size', ['color', 'color', '文字の色'], 'strokeW', ['color', 'stroke', '縁の色'], ['optcolor', 'bg', '背景の色', '#000000'], ['select', 'align', 'そろえ', { left: '左', center: '中央', right: '右' }], 'spacing', 'line', 'wrap', 'reveal', ['button', 'burst', '文字をばらす...']]],
   ['文字の飾り', ['text', 'voice'], [['preset', 'letter', 'ひな形'], ['optcolor', 'tg2', 'グラデーション', '#ff8a3c'], ['optcolor', 'tg3', '間の色', '#ffd24d'], 'tgA', 'st2W', ['color', 'st2', '2 本目の縁の色'], 'st3W', ['color', 'st3', '3 本目の縁の色', '#000000'], ['button', 'textFill', '文字の中に絵や動画を入れる...'], 'rubyS']],
   ['テキストの見た目', ['text'], [['note', '', '次に置くテキストは、最後に変えた見た目になります'], ['button', 'plainText', 'はじめの見た目に戻す']]],
   ['文字のアニメ', ['text', 'voice'], [['tanim', 'ain', '出るとき'], ['tanim', 'aout', '消えるとき'], ['tanim', 'aloop', 'ずっと']]],
@@ -298,6 +298,7 @@ export class Props {
     if (type === 'anchor') return this.anchorRow(label);
     if (type === 'resize') { const r = resizeRow(this); this.rows.push(r.draw); return r.el; }
     if (type === 'ruby') return this.rubyRow();
+    if (type === 'partfont') return this.partFontRow();
     if (type === 'tone') { const b = new ToneBox(this.app, () => this.list()); this.rows.push(() => b.draw()); return b.el; }
     if (type === 'lut') return this.lutRow();
     if (type === 'aligns' || type === 'rig') { const r = type === 'rig' ? this.rigRow() : this.alignRow(); this.rows.push(r.draw); return r.el; }
@@ -399,6 +400,14 @@ export class Props {
       app.edit(() => { c.text = got.text; }); w.value = got.text; w.setSelectionRange(got.b, got.b); i.value = ''; app.remake([c].filter((k) => k.type === 'voice').map((k) => k.id));
     };
     b.onclick = () => { b.blur(); put(); }; i.onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); put(); } }; box.append(i, b); r.append(el('span', '', 'ふりがな'), box); return r;
+  }
+  // 文字の一部だけフォントを変える
+  partFontRow() {
+    const { app } = this, r = el('div', 'prop other'), box = el('span', 'opt'), b = el('button', '', '選んで変える...'), z = el('button', '', '戻す'); b.type = z.type = 'button'; b.dataset.run = 'partfont'; z.dataset.run = 'partfontOff'; r.title = '上の文字の欄で、変えたい文字を選んでから押します。<font=フォント名>文字</font> と直接書くこともできます';
+    const span = () => { const c = this.list()[0], w = this.words; if (!c || !w) return null; const x = w.selectionStart, y = w.selectionEnd; if (y > x) return { c, x, y }; app.say('上の文字の欄で、フォントを変える文字を選んでください', true); return null; };
+    const put = (s, font) => { const w = this.words, got = putFont(s.c.text || '', s.x, s.y, font); if (!got) return app.say('文字を選んでください', true); app.edit(() => { s.c.text = got.text; }); w.value = got.text; w.setSelectionRange(got.a, got.b); };
+    b.onclick = () => { const s = span(); b.blur(); if (s) openFontPick(b, { current: fontAt(s.c.text, s.y) || s.c.font, own: () => this.own || [], fonts: () => this.fonts, names: () => this.names, ready: this.fontsReady, text: s.c.text.slice(s.x, s.y), pick: (f) => put(s, f === s.c.font ? '' : f), more: (w) => app.findFonts(w) }); };
+    z.onclick = () => { const s = span(); z.blur(); if (s) put(s, ''); }; box.append(b, z); r.append(el('span', '', '一部のフォント'), box); return r;
   }
   lutRow() {
     const { app } = this, r = el('div', 'prop other lut'), box = el('span', 'opt'), s = el('select'), b = el('button', '', '読み込む...'); s.dataset.opt = 'lut'; s.setAttribute('aria-label', 'LUT'); b.type = 'button'; b.dataset.run = 'lutPick'; b.onclick = () => { b.blur(); app.run('lutPick'); };

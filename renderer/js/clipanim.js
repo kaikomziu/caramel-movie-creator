@@ -4,10 +4,11 @@ import { ease, valueAt, wobble, wobbles } from './anim.js';
 import { loud, reacts } from './sound.js';
 
 const soft = (k) => 1 - (1 - k) ** 3, BACK = [0.3, 1.5, 0.6, 1], full = (k, n) => Math.min(1, k * n), wave = (k, n) => Math.cos(k * Math.PI * 2 * n) * (1 - k) ** 2;
+const even = (k) => k * k * (3 - 2 * k); // ゆっくり始まって、ゆっくり止まる
 const rnd = (n, k) => { const x = Math.sin(n * 127.1 + k * 311.7) * 43758.5453; return x - Math.floor(x); };
 
 // [登場の名前, 退場の名前, (k: 0 = 見えない → 1 = ふつう, W, H, m: 強さ, out: 退場か, n: フレーム)]
-// x y: ずれ  s sx sy: 大きさ  r: 回転  rx ry: 立体の回転  a: 濃さ  b: ぼけ  gl: グリッチ  zb: 放射ぼけ
+// x y: ずれ  s sx sy: 大きさ  r: 回転  rx ry: 立体の回転  a: 濃さ  b: ぼけ  gl: グリッチ  zb: 放射ぼけ  cl ct cr cb: 左・上・右・下から隠す割合（0〜1。形はゆがまない）
 export const CIN = {
   fade: ['ふわっと出る', 'ふわっと消える', (k) => ({ a: k })],
   pop: ['ポンと出る', 'シュッと縮む', (k, W, H, m, out) => ({ s: out ? soft(k) : ease(BACK, k), a: full(k, 5) })],
@@ -28,6 +29,10 @@ export const CIN = {
   jelly: ['ぷるんと出る', 'つぶれて消える', (k, W, H, m, out) => (out ? { sx: 1 + (1 - k) * 0.6, sy: k } : { sx: Math.max(0, 1 - wave(k, 2)), sy: Math.max(0, 1 + 0.9 * wave(k, 2) - 1.9 * (1 - full(k, 5))), a: full(k, 8) })],
   open: ['横に開く', '横に閉じる', (k) => ({ sx: soft(k) })],
   tv: ['テレビがつく', 'テレビが消える', (k) => ({ sx: full(k, 2), sy: Math.max(0.012, soft(Math.max(0, k * 2 - 1))), wh: k < 1 ? 0.9 * (1 - k) : 0 })],
+  showL: ['左から広がる', '左へ縮んで消える', (k) => ({ cr: 1 - even(k) })],
+  showR: ['右から広がる', '右へ縮んで消える', (k) => ({ cl: 1 - even(k) })],
+  showU: ['上から広がる', '上へ縮んで消える', (k) => ({ cb: 1 - even(k) })],
+  showD: ['下から広がる', '下へ縮んで消える', (k) => ({ ct: 1 - even(k) })],
   blur: ['ぼけから', 'ぼけて消える', (k, W, H, m) => ({ b: W * 0.04 * m * (1 - k), a: k })],
   rush: ['勢いよく迫る', '勢いよく去る', (k, W, H, m) => ({ s: 1 + 1.2 * m * (1 - soft(k)), zb: 0.9 * m * (1 - k), a: full(k, 2) })],
   glitch: ['グリッチ', 'グリッチで消える', (k, W, H, m, out, n) => ({ gl: 1.1 * m * (1 - k), a: k < 0.7 && rnd(Math.floor(n / 2), 3) > 0.35 + k ? 0 : 1 })],
@@ -60,11 +65,11 @@ export const CLOOP = {
   hue: ['色が流れる', (w) => ({ hue: ((((w * 180) / Math.PI) % 360) + 360) % 360 })],
   glitch: ['ときどきグリッチ', (w, m) => { const u = (((w / (Math.PI * 2)) % 1) + 1) % 1; return { gl: u < 0.22 ? 0.7 * m : 0 }; }],
 };
-export const newCin = (type, fps) => ({ type, dur: Math.max(1, Math.round(fps * (['drop', 'swing', 'jelly', 'coin', 'roll', 'slam', 'skid', 'spiral', 'leaf', 'tumble', 'peek'].includes(type) ? 1 : 0.6))), amp: 100 });
+export const newCin = (type, fps) => ({ type, dur: Math.max(1, Math.round(fps * (['drop', 'swing', 'jelly', 'coin', 'roll', 'slam', 'skid', 'spiral', 'leaf', 'tumble', 'peek', 'showL', 'showR', 'showU', 'showD'].includes(type) ? 1 : 0.6))), amp: 100 });
 export const newCloop = (type) => ({ type, amp: 100, hz: ['spin', 'coin', 'orbit', 'tilt', 'float', 'hue', 'glow', 'breathe'].includes(type) ? 0.4 : 1 });
 export function scaleClip(c, k) { for (const id of ['cin', 'cout']) if (c[id]) c[id] = { ...c[id], dur: Math.max(1, Math.round(c[id].dur * k)) }; }
 
-const still = Object.freeze({ x: 0, y: 0, rot: 0, scale: 1, sx: 1, sy: 1, alpha: 1, blur: 0, rx: 0, ry: 0, glow: 0, bright: 0, hue: 0, gl: 0, zb: 0, wh: 0 });
+const still = Object.freeze({ x: 0, y: 0, rot: 0, scale: 1, sx: 1, sy: 1, alpha: 1, blur: 0, rx: 0, ry: 0, glow: 0, bright: 0, hue: 0, gl: 0, zb: 0, wh: 0, cl: 0, ct: 0, cr: 0, cb: 0 });
 // リサイズ（横と縦の倍率）を使っているか。動きではないので、nudges には入れない
 export const resized = (c) => ['rsX', 'rsY'].some((id) => (c[id] ?? 100) !== 100 || c.keys?.[id]?.length);
 export const nudges = (c) => !!(c.cin || c.cout || c.cloop) || wobbles(c) || reacts(c);
@@ -76,6 +81,7 @@ export function nudge(p, c, t) {
   const put = (d) => {
     o.x += d.x || 0; o.y += d.y || 0; o.rot += d.r || 0; o.scale *= Math.max(0, d.s ?? 1); o.sx *= d.sx ?? 1; o.sy *= d.sy ?? 1; o.alpha *= d.a ?? 1; o.blur += d.b || 0;
     o.rx += d.rx || 0; o.ry += d.ry || 0; o.glow += d.g || 0; o.hue += d.hue || 0; o.gl += d.gl || 0; o.zb += d.zb || 0; o.wh += d.wh || 0;
+    for (const s of ['cl', 'ct', 'cr', 'cb']) if (d[s]) o[s] = Math.max(o[s], d[s]);
   };
   if (wide) put(wide);
   const a = CIN[c.cin?.type] && c.cin, z = CIN[c.cout?.type] && c.cout, l = CLOOP[c.cloop?.type] && c.cloop;

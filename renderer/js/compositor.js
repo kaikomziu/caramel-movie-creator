@@ -26,14 +26,16 @@ const canvas = (w, h) => new OffscreenCanvas(Math.max(1, Math.ceil(w)), Math.max
 const ruler = canvas(1, 1).getContext('2d');
 
 // ---- テキスト
-const fontOf = (c, size) => `${c.italic ? 'italic ' : ''}${c.bold ? 'bold ' : ''}${size}px "${String(c.font || 'Yu Gothic UI').replace(/["\\]/g, '')}", "Yu Gothic UI", "Meiryo", sans-serif`;
+// family: 途中で変えたフォント。無ければクリップのフォント
+const fontOf = (c, size, family) => `${c.italic ? 'italic ' : ''}${c.bold ? 'bold ' : ''}${size}px "${String(family || c.font || 'Yu Gothic UI').replace(/["\\]/g, '')}", "Yu Gothic UI", "Meiryo", sans-serif`;
 // 幅に収まるように折り返す。英単語は途中で切らず、句読点や小さい文字は行の頭に置かない
-// keep: ふりがなの付いた所（[始まり, 終わり]）。途中では切らない
+// keep: ふりがなの付いた所（[始まり, 終わり]）。途中では切らない。width(文字, 行の中の場所) → 幅
 function wrapLine(s, max, width, keep) {
-  const out = [], words = []; let cur = '', at = 0;
+  const out = [], words = []; let cur = '', at = 0, from = 0, now = 0;
   for (const [a, b] of [...keep, [s.length, s.length]]) { words.push(...(s.slice(at, a).match(/[!-~]+|[^!-~]/gu) || [])); if (b > a) words.push(s.slice(a, b)); at = b; }
   for (const w of words) {
-    if (cur && width(cur + w) > max && !/^[、。，．,.!?！？」』）)】〉》ーぁぃぅぇぉっゃゅょァィゥェォッャュョ…]/u.test(w)) { out.push(cur.trimEnd()); cur = w.trimStart(); } else cur += w;
+    if (cur && width(cur + w, from) > max && !/^[、。，．,.!?！？」』）)】〉》ーぁぃぅぇぉっゃゅょァィゥェォッャュョ…]/u.test(w)) { out.push(cur.trimEnd()); cur = w.trimStart(); from = now + w.length - cur.length; } else cur += w;
+    now += w.length;
   }
   return [...out, cur];
 }
@@ -44,23 +46,26 @@ function textLayout(c, t) {
   const key = `${font}|${gap}|${line}|${wrap}|${!!c.bg}|${small}|${c.text}`;
   let L = layouts.get(key);
   if (L) return L;
-  ruler.font = font;
-  ruler.letterSpacing = `${gap}px`;
-  const lh = (size * line) / 100, width = (s) => Math.max(0, ruler.measureText(s).width - (s ? gap : 0));
-  const { s: plain, marks } = parseRuby(c.text), lines = []; let from = 0;
+  const { s: plain, marks, fonts } = parseRuby(c.text), lines = []; let from = 0;
+  // plain の a〜b を、フォントの変わり目で分ける
+  const runs = (a, b) => { if (!fonts) return [{ a, b }]; const l = []; let at = a, f = ''; for (const q of fonts) { if (q.at >= b) break; if (q.at > at) { l.push({ a: at, b: q.at, f }); at = q.at; } f = q.font; } if (at < b) l.push({ a: at, b, f }); return l; };
+  const wide = (a, b) => { ruler.letterSpacing = `${gap}px`; let w = 0; for (const r of runs(a, b)) { ruler.font = r.f ? fontOf(c, size, r.f) : font; w += ruler.measureText(plain.slice(r.a, r.b)).width; } return w; };
+  const lh = (size * line) / 100, width = (s, at) => Math.max(0, wide(at, at + s.length) - (s ? gap : 0));
   for (const s of plain.split('\n')) {
     const keep = marks.filter((m) => m.at >= from && m.at < from + s.length).map((m) => [m.at - from, m.at - from + m.len]); let at = 0;
-    for (const q of wrap > 0 && width(s) > wrap ? wrapLine(s, Math.max(size, wrap), width, keep) : [s]) { at = Math.max(0, s.indexOf(q, at)); lines.push({ s: q, w: width(q), at: from + at }); at += q.length; }
+    for (const q of wrap > 0 && width(s, from) > wrap ? wrapLine(s, Math.max(size, wrap), (q, i) => width(q, from + i), keep) : [s]) { at = Math.max(0, s.indexOf(q, at)); lines.push({ s: q, w: width(q, from + at), at: from + at }); at += q.length; }
     from += s.length + 1;
   }
+  // 途中でフォントが変わる行は、フォントごとに分けて描く。{ at, s, x, f }（at と x は行の頭から）
+  if (fonts) for (const l of lines) l.runs = runs(l.at, l.at + l.s.length).map((r) => ({ at: r.a - l.at, s: plain.slice(r.a, r.b), x: wide(l.at, r.a), f: r.f }));
   // ふりがなの場所（行の左はしから）。ある文では、どの行にも同じだけ場所を空ける
   for (const l of marks.length ? lines : []) {
-    const own = marks.filter((m) => m.at >= l.at && m.at + m.len <= l.at + l.s.length).map((m) => ({ yomi: m.yomi, chars: [...seg.segment(l.s.slice(m.at - l.at, m.at - l.at + m.len))].map((q) => { const a = m.at - l.at + q.index, x = ruler.measureText(l.s.slice(0, a)).width; return { at: a, x, w: ruler.measureText(l.s.slice(0, a + q.segment.length)).width - x - gap }; }) }));
-    if (!own.length) continue; ruler.font = fontOf(c, small); ruler.letterSpacing = '0px'; l.ruby = own.flatMap((m) => layRuby(m.chars, m.yomi, (s) => ruler.measureText(s).width, small)); ruler.font = font; ruler.letterSpacing = `${gap}px`;
+    const own = marks.filter((m) => m.at >= l.at && m.at + m.len <= l.at + l.s.length).map((m) => ({ yomi: m.yomi, f: runs(m.at, m.at + 1)[0].f, chars: [...seg.segment(l.s.slice(m.at - l.at, m.at - l.at + m.len))].map((q) => { const a = m.at - l.at + q.index, x = wide(l.at, l.at + a); return { at: a, x, w: wide(l.at, l.at + a + q.segment.length) - x - gap }; }) }));
+    if (!own.length) continue; ruler.letterSpacing = '0px'; l.ruby = own.flatMap((m) => { ruler.font = fontOf(c, small, m.f); return layRuby(m.chars, m.yomi, (s) => ruler.measureText(s).width, small).map((q) => (m.f ? { ...q, f: m.f } : q)); });
   }
   const pad = c.bg ? size * 0.25 : 0;
   const rh = marks.length ? small : 0;
-  L = { size, gap, lh, rh, small, lines, pad, w: Math.max(1, ...lines.map((l) => l.w)) + pad * 2, h: (lh + rh) * lines.length + pad * 2, y: (i) => pad + (lh + rh) * i + rh + lh / 2 };
+  L = { size, gap, lh, rh, small, lines, pad, adv: (l, n) => wide(l.at, l.at + n), w: Math.max(1, ...lines.map((l) => l.w)) + pad * 2, h: (lh + rh) * lines.length + pad * 2, y: (i) => pad + (lh + rh) * i + rh + lh / 2 };
   if (layouts.size > 300) layouts.clear();
   layouts.set(key, L);
   return L;
@@ -79,7 +84,7 @@ function penOf(g, c, t, L) {
 // ふりがなを描く。letters: [{ s, x, w }]、edge: 縁の太さ（塗るときは 0）
 function drawRuby(g, c, L, letters, x0, y, edge, color) {
   g.save(); g.font = fontOf(c, L.small); g.letterSpacing = '0px'; g.textAlign = 'center'; const Y = y - L.size / 2 - L.small * 0.55;
-  for (const q of letters) { if (edge) { g.strokeStyle = color; g.lineWidth = edge * 2 * Math.min(1, (L.small / L.size) * 1.3); g.strokeText(q.s, x0 + q.x, Y, q.w * 1.001); } else { g.fillStyle = color; g.fillText(q.s, x0 + q.x, Y, q.w * 1.001); } }
+  for (const q of letters) { g.font = fontOf(c, L.small, q.f); if (edge) { g.strokeStyle = color; g.lineWidth = edge * 2 * Math.min(1, (L.small / L.size) * 1.3); g.strokeText(q.s, x0 + q.x, Y, q.w * 1.001); } else { g.fillStyle = color; g.fillText(q.s, x0 + q.x, Y, q.w * 1.001); } }
   g.restore();
 }
 function drawText(g, c, t, L) {
@@ -97,7 +102,11 @@ function drawText(g, c, t, L) {
       if (!s) return;
       const x = L.pad + (c.align === 'left' ? 0 : c.align === 'right' ? 1 : 0.5) * (L.w - L.pad * 2 - l.w), y = L.y(i);
       if (l.ruby) drawRuby(g, c, L, l.ruby.filter((q) => q.at < s.length), x, y, pass?.w || 0, pass?.color || pen.fill(i));
-      if (pass) { g.strokeStyle = pass.color; g.lineWidth = pass.w * 2; g.strokeText(s, x, y); } else { g.fillStyle = pen.fill(i); g.fillText(s, x, y); }
+      if (pass) { g.strokeStyle = pass.color; g.lineWidth = pass.w * 2; } else g.fillStyle = pen.fill(i);
+      const put = (q, X) => (pass ? g.strokeText(q, X, y) : g.fillText(q, X, y));
+      if (!l.runs) return put(s, x);
+      for (const r of l.runs) if (r.at < s.length) { g.font = fontOf(c, L.size, r.f); put(r.s.slice(0, s.length - r.at), x + r.x); }
+      g.font = fontOf(c, L.size);
     });
   }
 }
@@ -107,19 +116,18 @@ const seg = new Intl.Segmenter('ja', { granularity: 'grapheme' }), words = new I
 // 文字ごとの場所と、何番目の文字・ことば・行か
 function charsOf(c, L) {
   if (L.chars?.align === c.align) return L.chars;
-  ruler.font = fontOf(c, L.size); ruler.letterSpacing = `${L.gap}px`;
   const list = [], box = { char: [], word: [], line: [] }; let n = 0, word = -1, line = -1;
   L.lines.forEach((l, row) => {
     const x0 = L.pad + (c.align === 'left' ? 0 : c.align === 'right' ? 1 : 0.5) * (L.w - L.pad * 2 - l.w), y = L.y(row), starts = new Set();
     for (const s of words.segment(l.s)) if (s.isWordLike || !s.index) starts.add(s.index); // 記号は前のことばに付ける
     let x = 0, fresh = true;
     for (const { segment: s, index } of seg.segment(l.s)) {
-      const to = ruler.measureText(l.s.slice(0, index + s.length)).width, at = n; n += [...s].length;
+      const to = L.adv(l, index + s.length), at = n; n += [...s].length;
       if (starts.has(index)) fresh = true;
       if (s.trim()) {
         if (!list.length || list.at(-1).row !== row) line++;
         if (fresh) word++; fresh = false;
-        const q = { s, x: x0 + x, y, w: Math.max(1, to - x - L.gap), n: at, row, x0, ruby: l.ruby?.filter((r) => r.at === index), id: { char: list.length, word, line } };
+        const q = { s, x: x0 + x, y, w: Math.max(1, to - x - L.gap), n: at, row, x0, f: l.runs?.findLast((r) => r.at <= index)?.f || '', ruby: l.ruby?.filter((r) => r.at === index), id: { char: list.length, word, line } };
         for (const u of ['char', 'word', 'line']) { const b = box[u][q.id[u]] ||= [Infinity, y, -Infinity]; b[0] = Math.min(b[0], q.x); b[2] = Math.max(b[2], q.x + q.w); }
         list.push(q);
       }
@@ -132,7 +140,7 @@ function charsOf(c, L) {
 // 1 文字ずつ出る動きが付いていれば、出るのが遅れるフレーム数を late、先に消えるフレーム数を early に入れる
 export function partsOf(p, c, t, unit = 'char') {
   const L = textLayout(c, t), C = charsOf(c, L), of = new Map();
-  for (const q of C.list) { const k = q.id[unit], o = of.get(k), yomi = q.ruby?.map((r) => r.s).join(''), s = yomi ? `{${q.s}|${yomi}}` : q.s; if (o) { o.s += ' '.repeat(Math.max(0, q.n - o.to)) + s; o.x1 = q.x + q.w; } else of.set(k, { s, x0: q.x, x1: q.x + q.w, y: q.y, n: q.n, ids: [] }); if (yomi) of.get(k).up = L.rh / 2; of.get(k).to = q.n + [...q.s].length; of.get(k).ids.push(q.id); }
+  for (const q of C.list) { const k = q.id[unit], o = of.get(k), yomi = q.ruby?.map((r) => r.s).join(''), s = (q.f === (o?.f || '') ? '' : q.f ? `<font=${q.f}>` : '</font>') + (yomi ? `{${q.s}|${yomi}}` : q.s); if (o) { o.s += ' '.repeat(Math.max(0, q.n - o.to)) + s; o.x1 = q.x + q.w; } else of.set(k, { s, x0: q.x, x1: q.x + q.w, y: q.y, n: q.n, ids: [] }); if (yomi) of.get(k).up = L.rh / 2; of.get(k).f = q.f; of.get(k).to = q.n + [...q.s].length; of.get(k).ids.push(q.id); }
   const sp = spans(c, C.count), turn = (s, ids) => ids.map((id) => rank(id[s.a.unit], s.n, s.a.order));
   const shown = (n) => { if (!c.keys?.reveal?.length) return 0; for (let f = 0; f < c.dur; f++) if (Math.round((C.total * valueAt(c, 'reveal', f)) / 100) > n) return f; return 0; };
   return { w: L.w, h: L.h, size: L.size, gap: L.gap, spans: sp, list: [...of.values()].map((o) => ({ s: o.s, x: (o.x0 + o.x1 - L.w) / 2, y: o.y - L.h / 2 - (o.up || 0), li: o.ids[0], late: shown(o.n) + (sp.in ? Math.min(...turn(sp.in, o.ids)) * sp.in.gap : 0), early: sp.out ? Math.max(0, sp.out.all - sp.out.dur - Math.max(...turn(sp.out, o.ids)) * sp.out.gap) : 0 })) };
@@ -164,7 +172,7 @@ function moveText(p, c, t, k, L) {
   const [img, g] = stage(6, (L.w + rim * 2) * res, (L.h + rim * 2) * res);
   const style = (o) => { o.font = fontOf(c, L.size); o.letterSpacing = '0px'; o.textBaseline = 'middle'; o.lineJoin = 'round'; };
   // 1 文字分（ふりがなも）。pass が無ければ塗る
-  const mark = (o, pen, { q, color }, pass) => { if (q.ruby?.length) drawRuby(o, c, L, q.ruby, q.x0, q.y, pass?.w || 0, pass?.color || color || pen.fill(q.row)); if (pass) { o.strokeStyle = pass.color; o.lineWidth = pass.w * 2; o.strokeText(q.s, q.x, q.y); } else { o.fillStyle = color || pen.fill(q.row); o.fillText(q.s, q.x, q.y); } };
+  const mark = (o, pen, { q, color }, pass) => { if (q.ruby?.length) drawRuby(o, c, L, q.ruby, q.x0, q.y, pass?.w || 0, pass?.color || color || pen.fill(q.row)); o.font = fontOf(c, L.size, q.f); if (pass) { o.strokeStyle = pass.color; o.lineWidth = pass.w * 2; o.strokeText(q.s, q.x, q.y); } else { o.fillStyle = color || pen.fill(q.row); o.fillText(q.s, q.x, q.y); } };
   g.save(); g.scale(res, res); g.translate(rim, rim); style(g);
   if (c.bg) { g.globalAlpha = now.back; g.fillStyle = c.bg; g.beginPath(); g.roundRect(0, 0, L.w, L.h, L.size * 0.12); g.fill(); g.globalAlpha = 1; }
   const solid = out.filter((o) => o.a >= 0.999 && o.blur < 0.3);
@@ -465,6 +473,14 @@ function copies(p, it) {
 }
 const blendOf = (c) => (BLENDS[c.blend] ? c.blend : 'source-over');
 
+// 四角 (x, y, w, h) を、端から v = [左, 上, 右, 下] の割合だけ消す。四角の外側も一緒に消す
+function hide(g, v, x, y, w, h) {
+  const B = 1e5;
+  if (v[0]) g.clearRect(-B, -B, x + w * v[0] + B, B * 2);
+  if (v[1]) g.clearRect(-B, -B, B * 2, y + h * v[1] + B);
+  if (v[2]) g.clearRect(x + w * (1 - v[2]), -B, B, B * 2);
+  if (v[3]) g.clearRect(-B, y + h * (1 - v[3]), B * 2, B);
+}
 const one1 = { x: 0, y: 0, r: 0, s: 1, a: 1, dt: 0 };
 // getImage(clip) は video / 画像を返す。q はプロジェクトの px → canvas の px の倍率、z は外側のグループの拡大率
 function drawCore(g, p, it, q, getImage, z, plain) {
@@ -472,7 +488,9 @@ function drawCore(g, p, it, q, getImage, z, plain) {
   g.save();
   const d = transition(g, p, q, trans, (c.of || kindOf(p, c)) !== 'video');
   const n = nudge(p, c, t), alpha = Math.min(1, (v('opacity') / 100) * d.alpha * n.alpha * mod.a), k = (v('scale') / 100) * d.scale * n.scale * mod.s, op = plain ? 'source-over' : blendOf(c);
-  if (alpha <= 0 || k <= 0 || Math.abs(n.sx * n.sy) < 1e-5) { g.restore(); return; }
+  // 端から広がる登場で隠す割合 [左, 上, 右, 下]。反転しているときは、画面で見た向きに合わせる
+  const veil = n.cl || n.ct || n.cr || n.cb ? [c.flipH ? n.cr : n.cl, c.flipV ? n.cb : n.ct, c.flipH ? n.cl : n.cr, c.flipV ? n.ct : n.cb] : null;
+  if (alpha <= 0 || k <= 0 || Math.abs(n.sx * n.sy) < 1e-5 || (veil && (veil[0] + veil[2] >= 1 || veil[1] + veil[3] >= 1))) { g.restore(); return; }
   const fine = k * (resized(c) ? Math.max(1, v('rsX') / 100, v('rsY') / 100) : 1); // 絵の細かさ。リサイズで伸ばすぶんも細かく描く
   const size = hasAnchor(c) && sizeOf(p, c, t), an = size && anchorOf(c, t, size.w, size.h), [ax, ay] = markOf(c, an);
   const place = (o) => {
@@ -498,11 +516,12 @@ function drawCore(g, p, it, q, getImage, z, plain) {
   if (c.type === 'group') {
     const inner = (o) => { place(o); o.translate(-p.width / 2 - (c.px || 0), -p.height / 2 - (c.py || 0)); o.scale(1 / q, 1 / q); drawList(o, p, it.children, q, getImage, z * fine); };
     const deep = deepOf(p, c, t, c.pw, c.ph, k, n, d);
-    if (alpha === 1 && op === 'source-over' && fx.filter === 'none' && !fx.glow && !c.mask && !lv && !gr && !deep && !it.children.some((k) => k.c.type === 'adjust')) { const m = g.mark; g.mark = null; inner(g); g.mark = m; } // 何も掛けないなら直接描く（速い）。mark は中身 1 つ分の範囲になってしまうので、書かせない
+    if (alpha === 1 && op === 'source-over' && fx.filter === 'none' && !fx.glow && !c.mask && !lv && !gr && !deep && !veil && !it.children.some((k) => k.c.type === 'adjust')) { const m = g.mark; g.mark = null; inner(g); g.mark = m; } // 何も掛けないなら直接描く（速い）。mark は中身 1 つ分の範囲になってしまうので、書かせない
     else {
       const l = layer(g), base0 = g.getTransform();
       l.setTransform(base0); l.save(); inner(l); l.restore();
       if (c.mask) applyMask(l, c, t, c.pw, c.ph, q * k * z, (m) => { m.setTransform(base0); place(m); });
+      if (veil) { l.save(); l.setTransform(base0); place(l); hide(l, veil, -c.pw / 2, -c.ph / 2, c.pw, c.ph); l.restore(); }
       let src = l.canvas;
       if (deep) { const m = spot(), M = from2d(m); src = warp(src, mul(mul(mul(M, deep), from2d(m.inverse())), [W, 0, 0, 0, H, 0, 0, 0, 1]), W, H); }
       put(src, l, c.pw, c.ph);
@@ -562,7 +581,7 @@ function drawCore(g, p, it, q, getImage, z, plain) {
       put(l.canvas, l, w, h); done(l); g.restore(); return;
     }
   }
-  if (deep || (c.chroma && !wide) || c.mask || crop.some((n) => n > 0) || radius > 0 || mosaic >= 1) {
+  if (deep || veil || (c.chroma && !wide) || c.mask || crop.some((n) => n > 0) || radius > 0 || mosaic >= 1) {
     const e = q * fine * z, m = Math.min(1, 4096 / fw / e, 4096 / fh / e) * e, sw = Math.max(1, Math.round(fw * m)), sh = Math.max(1, Math.round(fh * m));
     let [s, sg] = stage(0, sw, sh);
     sg.drawImage(img, 0, 0, sw, sh);
@@ -586,6 +605,7 @@ function drawCore(g, p, it, q, getImage, z, plain) {
       mg.scale(sw / fw, sh / fh); mg.translate(w / 2 + pad, h / 2 + pad); maskPath(mg, c, t, w, h); mg.fillStyle = '#fff'; mg.fill(); mg.restore();
       sg.save(); sg.globalCompositeOperation = c.maskInv ? 'destination-out' : 'destination-in'; sg.drawImage(mk, 0, 0); sg.restore();
     }
+    if (veil) { const ox = (ex / fw) * sw, oy = (ex / fh) * sh, iw = sw - ox * 2, ih = sh - oy * 2; hide(sg, veil, ox + crop[0] * iw, oy + crop[1] * ih, iw * (1 - crop[0] - crop[2]), ih * (1 - crop[1] - crop[3])); }
     img = s;
   }
   if (deep || lv || gr) {

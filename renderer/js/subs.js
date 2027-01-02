@@ -1,6 +1,6 @@
 // 字幕の表: 字幕・セリフ・テキストを表で並べて、文字と時刻をまとめて直す
 import * as M from './model.js';
-import { plainOf } from './ruby.js';
+import { plainOf, fontAt } from './ruby.js';
 import { LANGS } from './trans.js';
 
 // ---- 計算（画面には触らない）
@@ -25,7 +25,7 @@ export function countHits(list, word) { return word ? list.reduce((n, c) => n + 
 export function replaceIn(list, word, to) { const hit = []; if (word) for (const c of list) if ((c.text || '').includes(word)) { c.text = c.text.split(word).join(to); hit.push(c); } return hit; }
 // 文字の at 番目で 2 つに分ける。時刻は文字の数で割る
 export function splitAt(p, c, at) {
-  const a = c.text.slice(0, at).trim(), b = c.text.slice(at).trim(); if (c.type === 'voice' || !a || !b || c.dur < 2) return null; const n = [...plainOf(a)].length, m = [...plainOf(b)].length, d = Math.min(c.dur - 1, Math.max(1, Math.round((c.dur * n) / (n + m))));
+  const a = c.text.slice(0, at).trim(), f = fontAt(c.text, at), b = c.text.slice(at).trim() && (f ? `<font=${f}>` : '') + c.text.slice(at).trim(); if (c.type === 'voice' || !a || !b || c.dur < 2) return null; const n = [...plainOf(a)].length, m = [...plainOf(b)].length, d = Math.min(c.dur - 1, Math.max(1, Math.round((c.dur * n) / (n + m))));
   const old = new Set(p.clips.map((k) => k.id)); M.split(p, c.start + d, [c.id]); const r = p.clips.find((k) => !old.has(k.id) && k.start === c.start + d); if (!r) return null; c.text = a; r.text = b; return r;
 }
 // 次の字幕とつなぐ

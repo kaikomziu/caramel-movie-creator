@@ -21,8 +21,8 @@ test('速度カーブ: 分割しても、同じ時刻に同じ絵が出る', () 
 });
 test('登場・退場: 終わったら元の姿、止まった位置から始まらない', () => {
   for (const type of Object.keys(C.CIN)) {
-    const [p, c] = make(); c.cin = C.newCin(type, 30); c.cout = C.newCin(type, 30); const mid = C.nudge(p, c, 150); for (const k of ['x', 'y', 'rot', 'rx', 'ry', 'blur']) near(mid[k], 0); for (const k of ['sx', 'sy', 'alpha', 'scale']) near(mid[k], 1);
-    const s = C.nudge(p, c, 0); assert.ok(['x', 'y', 'rot', 'rx', 'ry', 'blur', 'gl', 'zb', 'wh'].some((k) => Math.abs(s[k]) > 0.1) || ['sx', 'sy', 'alpha', 'scale'].some((k) => s[k] < 0.95 || s[k] > 1.05), type); for (let t = 0; t < 300; t += 3) for (const v of Object.values(C.nudge(p, c, t))) assert.ok(Number.isFinite(v), type);
+    const [p, c] = make(); c.cin = C.newCin(type, 30); c.cout = C.newCin(type, 30); const mid = C.nudge(p, c, 150); for (const k of ['x', 'y', 'rot', 'rx', 'ry', 'blur', 'cl', 'ct', 'cr', 'cb']) near(mid[k], 0); for (const k of ['sx', 'sy', 'alpha', 'scale']) near(mid[k], 1);
+    const s = C.nudge(p, c, 0); assert.ok(['x', 'y', 'rot', 'rx', 'ry', 'blur', 'gl', 'zb', 'wh', 'cl', 'ct', 'cr', 'cb'].some((k) => Math.abs(s[k]) > 0.1) || ['sx', 'sy', 'alpha', 'scale'].some((k) => s[k] < 0.95 || s[k] > 1.05), type); for (let t = 0; t < 300; t += 3) for (const v of Object.values(C.nudge(p, c, t))) assert.ok(Number.isFinite(v), type);
   }
 });
 test('粒: 時刻だけで決まり、動きが飛ばない', () => {
